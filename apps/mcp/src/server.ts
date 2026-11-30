@@ -37,6 +37,15 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { RegisteredViewHandoff } from "./registered-view-receipt.js";
 import { registerCatalogTools, workspaceSelectorSchema } from "./catalog.js";
 import { registerSearchTool } from "./search.js";
+import {
+  attempt,
+  failureCode,
+  failureRetryable,
+  okOrRefusal,
+  refusal,
+  refusalFrom,
+  Refused,
+} from "./refusal.js";
 const resourceDigest = (html: string) =>
   createHash("sha256").update(html).digest("hex");
 export const MCP_VIEW_RESOURCE_URI = `ui://agentstate/view-host/v1/${resourceDigest(MCP_VIEW_HTML)}.html`;
@@ -138,7 +147,10 @@ function decodeViewCursor(cursor: string | undefined): string | undefined {
   try {
     value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
   } catch {
-    throw new Error("cursor is not a valid Superbee View catalog cursor");
+    throw new Refused(
+      "USAGE",
+      "cursor is not a valid Superbee View catalog cursor",
+    );
   }
   if (
     typeof value !== "object" ||
@@ -148,7 +160,10 @@ function decodeViewCursor(cursor: string | undefined): string | undefined {
     (value as { v?: unknown }).v !== 1 ||
     typeof (value as { afterId?: unknown }).afterId !== "string"
   ) {
-    throw new Error("cursor is not a valid Superbee View catalog cursor");
+    throw new Refused(
+      "USAGE",
+      "cursor is not a valid Superbee View catalog cursor",
+    );
   }
   return (value as { afterId: string }).afterId;
 }
@@ -304,7 +319,10 @@ function parseShowViewInput(input: unknown): ShowViewInput {
   const outer = inputSchema.parse(input);
   if (outer.viewId !== undefined) return durableInputSchema.parse(outer);
   if (outer.mode === "transient") return transientInputSchema.parse(outer);
-  throw new Error("pass exactly viewId, or mode:transient plus title and html");
+  throw new Refused(
+    "USAGE",
+    "pass exactly viewId, or mode:transient plus title and html",
+  );
 }
 
 function parseWorkspaceShowViewInput(input: unknown): {
@@ -319,7 +337,8 @@ function parseWorkspaceShowViewInput(input: unknown): {
       : viewInput.mode === "transient"
         ? workspaceTransientInputSchema.parse(viewInput)
         : (() => {
-            throw new Error(
+            throw new Refused(
+              "USAGE",
               "pass exactly viewId, or mode:transient plus title and html",
             );
           })();
@@ -405,15 +424,10 @@ async function presentDocument(
     };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return {
-      isError: true,
-      content: [
-        {
-          type: "text",
-          text: `Could not display Superbee document '${docId}': ${detail.slice(0, 500)}`,
-        },
-      ],
-    };
+    return refusalFrom(
+      error,
+      `Could not display Superbee document '${docId}': ${detail.slice(0, 500)}`,
+    );
   }
 }
 
@@ -458,15 +472,10 @@ async function listViews(
       structuredContent: payload,
     };
   } catch (error) {
-    return {
-      isError: true,
-      content: [
-        {
-          type: "text",
-          text: `Could not list Superbee Views: ${error instanceof Error ? error.message : String(error)}`,
-        },
-      ],
-    };
+    return refusalFrom(
+      error,
+      `Could not list Superbee Views: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 
@@ -476,15 +485,10 @@ async function resolveDocumentClaim(
 ): Promise<CallToolResult> {
   const entry = await pendingDocuments.consume(claim);
   if (!entry) {
-    return {
-      isError: true,
-      content: [
-        {
-          type: "text",
-          text: "Unknown, expired, or already-redeemed Superbee document claim. Display the document again.",
-        },
-      ],
-    };
+    return refusal(
+      "Unknown, expired, or already-redeemed Superbee document claim. Display the document again.",
+      "NOT_FOUND",
+    );
   }
   return {
     content: [
@@ -518,12 +522,14 @@ export function createMcpAppServer(
   async function select(selector?: unknown): Promise<ViewWorkspace> {
     if (fixed) return fixed;
     if (!catalog || typeof selector !== "string")
-      throw new Error("A workspace selector is required.");
+      throw new Refused("USAGE", "A workspace selector is required.");
     try {
       return await catalog.open(selector);
-    } catch {
-      throw new Error(
+    } catch (error) {
+      throw new Refused(
+        failureCode(error) ?? "NOT_FOUND",
         `Could not open Superbee workspace '${selector}'. Call list_workspaces and retry with an available exact ID or label.`,
+        failureRetryable(error),
       );
     }
   }
@@ -546,13 +552,14 @@ export function createMcpAppServer(
   }
   function owner(launchId: string): LaunchHost {
     const host = fixed ?? routes.get(launchId);
-    if (!host) throw new Error("The active View is unknown or expired.");
+    if (!host)
+      throw new Refused("NOT_FOUND", "The active View is unknown or expired.");
     return host;
   }
 
   const server = new McpServer({
     name: "Superbee Conversational Views",
-    version: "0.1.0-experimental.4",
+    version: "0.1.0-experimental.5",
   });
   if (catalog) registerCatalogTools(server, catalog);
   registerSearchTool(
@@ -608,10 +615,12 @@ export function createMcpAppServer(
       },
     },
     async (input): Promise<CallToolResult> =>
-      presentDocument(
-        await select("workspace" in input ? input.workspace : undefined),
-        input.docId,
-        pendingDocuments,
+      attempt(async () =>
+        presentDocument(
+          await select("workspace" in input ? input.workspace : undefined),
+          input.docId,
+          pendingDocuments,
+        ),
       ),
   );
 
@@ -625,7 +634,7 @@ export function createMcpAppServer(
       inputSchema: catalog
         ? listViewsInputSchema.extend({ workspace: workspaceSelectorSchema })
         : listViewsInputSchema,
-      outputSchema: listViewsOutputSchema,
+      outputSchema: okOrRefusal(listViewsOutputSchema),
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -634,12 +643,13 @@ export function createMcpAppServer(
       },
       _meta: { ui: { visibility: ["model"] } },
     },
-    async (input): Promise<CallToolResult> => {
-      return listViews(
-        await select("workspace" in input ? input.workspace : undefined),
-        input.cursor,
-      );
-    },
+    async (input): Promise<CallToolResult> =>
+      attempt(async () =>
+        listViews(
+          await select("workspace" in input ? input.workspace : undefined),
+          input.cursor,
+        ),
+      ),
   );
 
   registerAppTool(
@@ -648,10 +658,10 @@ export function createMcpAppServer(
     {
       title: "Show Superbee View",
       description: catalog
-        ? "Launch a registered or temporary View in an explicitly selected workspace. A temporary View with access:none is bundleless. All follow-up actions stay bound to the original launch."
-        : "Launch a registered or temporary View in the selected workspace.",
+        ? "Launch a registered or temporary View in an explicitly selected workspace. Pass exactly one of viewId, or mode:transient with title and html; workspace is required unless a temporary View passes access:none, which makes it bundleless. All follow-up actions stay bound to the original launch."
+        : "Launch a registered or temporary View in the selected workspace. Pass exactly one of viewId, or mode:transient with title, html and optional access.",
       inputSchema: catalog ? workspaceShowViewInputSchema : inputSchema,
-      ...(registeredViews ? {} : { outputSchema }),
+      ...(registeredViews ? {} : { outputSchema: okOrRefusal(outputSchema) }),
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -718,15 +728,10 @@ export function createMcpAppServer(
         };
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: `Could not render the Superbee View: ${detail}`,
-            },
-          ],
-        };
+        return refusalFrom(
+          error,
+          `Could not render the Superbee View: ${detail}`,
+        );
       }
     },
   );
@@ -747,24 +752,28 @@ export function createMcpAppServer(
       },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ launchId }): Promise<CallToolResult> => {
-      const workspace = owner(launchId);
-      if (!("approve" in workspace)) {
-        workspace.close(launchId);
-        routes.delete(launchId);
-        throw new Error("The active View does not require approval.");
-      }
-      const view = activePayload(await workspace.approve(launchId));
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Approved exact current bytes for "${view.title}".`,
-          },
-        ],
-        structuredContent: { view },
-      };
-    },
+    async ({ launchId }): Promise<CallToolResult> =>
+      attempt(async () => {
+        const workspace = owner(launchId);
+        if (!("approve" in workspace)) {
+          workspace.close(launchId);
+          routes.delete(launchId);
+          throw new Refused(
+            "USAGE",
+            "The active View does not require approval.",
+          );
+        }
+        const view = activePayload(await workspace.approve(launchId));
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Approved exact current bytes for "${view.title}".`,
+            },
+          ],
+          structuredContent: { view },
+        };
+      }),
   );
 
   registerAppTool(
@@ -775,7 +784,7 @@ export function createMcpAppServer(
       description:
         "Save an already locally approved transient active View as a durable registered bundle View without transforming its HTML. Pass only the transient launchId from show_view, a new views-registry/... id, and optional description; the server rereads its own immutable launch bytes and never accepts replacement HTML.",
       inputSchema: saveTransientViewInputSchema,
-      outputSchema: saveTransientViewOutputSchema,
+      outputSchema: okOrRefusal(saveTransientViewOutputSchema),
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -789,7 +798,8 @@ export function createMcpAppServer(
         const parsed = saveTransientViewInputSchema.parse(input);
         const workspace = owner(parsed.launchId);
         if (!("save" in workspace))
-          throw new Error(
+          throw new Refused(
+            "USAGE",
             "a bundleless transient View cannot be saved; reopen it with an explicit workspace and bundle access",
           );
         const saved = await workspace.save(
@@ -828,15 +838,10 @@ export function createMcpAppServer(
         ]
           .filter(Boolean)
           .join(" ");
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: `Could not save the temporary View: ${detail}. ${remainder}`,
-            },
-          ],
-        };
+        return refusalFrom(
+          error,
+          `Could not save the temporary View: ${detail}. ${remainder}`,
+        );
       }
     },
   );
@@ -862,28 +867,29 @@ export function createMcpAppServer(
       },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ launchId, request }): Promise<CallToolResult> => {
-      const workspace = owner(launchId);
-      const outcome = await workspace.request(launchId, request);
-      const navigation =
-        outcome.openPageId === undefined || !("document" in workspace)
-          ? undefined
-          : await navigate(workspace, launchId, outcome.openPageId);
-      return {
-        content: [
-          {
-            type: "text",
-            text:
-              navigation?.status === "opened"
-                ? `Opened registered View "${navigation.view.title}" inside the active MCP View host.`
-                : navigation?.status === "failed"
-                  ? `Could not open the registered View: ${navigation.message}`
-                  : "Processed one active View bridge request.",
-          },
-        ],
-        structuredContent: { outcome, ...(navigation ? { navigation } : {}) },
-      };
-    },
+    async ({ launchId, request }): Promise<CallToolResult> =>
+      attempt(async () => {
+        const workspace = owner(launchId);
+        const outcome = await workspace.request(launchId, request);
+        const navigation =
+          outcome.openPageId === undefined || !("document" in workspace)
+            ? undefined
+            : await navigate(workspace, launchId, outcome.openPageId);
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                navigation?.status === "opened"
+                  ? `Opened registered View "${navigation.view.title}" inside the active MCP View host.`
+                  : navigation?.status === "failed"
+                    ? `Could not open the registered View: ${navigation.message}`
+                    : "Processed one active View bridge request.",
+            },
+          ],
+          structuredContent: { outcome, ...(navigation ? { navigation } : {}) },
+        };
+      }),
   );
 
   registerAppTool(
@@ -916,15 +922,10 @@ export function createMcpAppServer(
           structuredContent: { view },
         };
       } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: `Could not resume the registered View: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-        };
+        return refusalFrom(
+          error,
+          `Could not resume the registered View: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     },
   );
@@ -950,15 +951,19 @@ export function createMcpAppServer(
       },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ launchId, acknowledgeGeneration }): Promise<CallToolResult> => {
-      const poll = await owner(launchId).poll(launchId, acknowledgeGeneration);
-      return {
-        content: [
-          { type: "text", text: `Registered View poll: ${poll.status}.` },
-        ],
-        structuredContent: { poll },
-      };
-    },
+    async ({ launchId, acknowledgeGeneration }): Promise<CallToolResult> =>
+      attempt(async () => {
+        const poll = await owner(launchId).poll(
+          launchId,
+          acknowledgeGeneration,
+        );
+        return {
+          content: [
+            { type: "text", text: `Registered View poll: ${poll.status}.` },
+          ],
+          structuredContent: { poll },
+        };
+      }),
   );
 
   registerAppTool(
@@ -977,17 +982,21 @@ export function createMcpAppServer(
       },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ launchId }): Promise<CallToolResult> => {
-      (fixed ?? routes.get(launchId))?.close(launchId);
-      routes.delete(launchId);
-      navigations.delete(launchId);
-      return {
-        content: [
-          { type: "text", text: "Closed the registered Superbee View launch." },
-        ],
-        structuredContent: { closed: true },
-      };
-    },
+    async ({ launchId }): Promise<CallToolResult> =>
+      attempt(async () => {
+        (fixed ?? routes.get(launchId))?.close(launchId);
+        routes.delete(launchId);
+        navigations.delete(launchId);
+        return {
+          content: [
+            {
+              type: "text",
+              text: "Closed the registered Superbee View launch.",
+            },
+          ],
+          structuredContent: { closed: true },
+        };
+      }),
   );
 
   registerAppTool(
@@ -1012,30 +1021,31 @@ export function createMcpAppServer(
       },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async (input): Promise<CallToolResult> => {
-      const { launchId } = input;
-      const host = owner(launchId);
-      const result =
-        "prepare" in host
-          ? await host.prepare(launchId, input.action)
-          : {
-              status: "rejected" as const,
-              action: "document.set-field",
-              message: "The active View cannot propose edits.",
-            };
-      return {
-        content: [
-          {
-            type: "text",
-            text:
-              result.status === "prepared"
-                ? `Prepared a ${result.confirmation.field} change for human confirmation.`
-                : `Superbee action ${result.status}: ${"message" in result && result.message ? result.message : result.status}`,
-          },
-        ],
-        structuredContent: { result },
-      };
-    },
+    async (input): Promise<CallToolResult> =>
+      attempt(async () => {
+        const { launchId } = input;
+        const host = owner(launchId);
+        const result =
+          "prepare" in host
+            ? await host.prepare(launchId, input.action)
+            : {
+                status: "rejected" as const,
+                action: "document.set-field",
+                message: "The active View cannot propose edits.",
+              };
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                result.status === "prepared"
+                  ? `Prepared a ${result.confirmation.field} change for human confirmation.`
+                  : `Superbee action ${result.status}: ${"message" in result && result.message ? result.message : result.status}`,
+            },
+          ],
+          structuredContent: { result },
+        };
+      }),
   );
 
   registerAppTool(
@@ -1058,29 +1068,30 @@ export function createMcpAppServer(
       },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ launchId, approvalToken, decision }): Promise<CallToolResult> => {
-      const host = fixed ?? routes.get(launchId);
-      const result =
-        host && isWorkspace(host)
-          ? await host.finish(launchId, approvalToken, decision)
-          : {
-              status: "rejected" as const,
-              action: "document.set-field",
-              message: "the View is unknown or expired",
-            };
-      return {
-        content: [
-          {
-            type: "text",
-            text:
-              result.status === "committed"
-                ? `Committed the confirmed ${result.field ?? "field"} change.`
-                : `Superbee action ${result.status}: ${result.message ?? result.status}`,
-          },
-        ],
-        structuredContent: { result },
-      };
-    },
+    async ({ launchId, approvalToken, decision }): Promise<CallToolResult> =>
+      attempt(async () => {
+        const host = fixed ?? routes.get(launchId);
+        const result =
+          host && isWorkspace(host)
+            ? await host.finish(launchId, approvalToken, decision)
+            : {
+                status: "rejected" as const,
+                action: "document.set-field",
+                message: "the View is unknown or expired",
+              };
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                result.status === "committed"
+                  ? `Committed the confirmed ${result.field ?? "field"} change.`
+                  : `Superbee action ${result.status}: ${result.message ?? result.status}`,
+            },
+          ],
+          structuredContent: { result },
+        };
+      }),
   );
 
   registerAppResource(
@@ -1155,7 +1166,7 @@ export function createMcpAppServer(
       description:
         "Redeem the exact one-shot claim marker from a show_document result whose structured payload the host stripped.",
       inputSchema: z.object({ claim: z.string().min(8).max(256) }),
-      outputSchema: showDocumentOutputSchema,
+      outputSchema: okOrRefusal(showDocumentOutputSchema),
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -1184,46 +1195,41 @@ export function createMcpAppServer(
       },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ claim }): Promise<CallToolResult> => {
-      if (claim.startsWith("registered_") && registeredViews) {
-        const entry = await registeredViews.consume(claim.slice("registered_".length));
-        if (!entry) throw new Error("The registered View receipt is unknown, expired or already redeemed. Reopen the View.");
-        const host = await select(entry.payload.workspace);
-        const payload = bind(host, await host.reopenRegisteredView(entry.payload.view));
-        return { content: [{ type: "text", text: fallbackText(payload) }], structuredContent: { ...payload } };
-      }
-      const entry = pendingLaunches.consume(claim);
-      if (!entry) {
+    async ({ claim }): Promise<CallToolResult> =>
+      attempt(async () => {
+        if (claim.startsWith("registered_") && registeredViews) {
+          const entry = await registeredViews.consume(claim.slice("registered_".length));
+          if (!entry)
+            throw new Refused(
+              "NOT_FOUND",
+              "The registered View receipt is unknown, expired or already redeemed. Reopen the View.",
+            );
+          const host = await select(entry.payload.workspace);
+          const payload = bind(host, await host.reopenRegisteredView(entry.payload.view));
+          return { content: [{ type: "text", text: fallbackText(payload) }], structuredContent: { ...payload } };
+        }
+        const entry = pendingLaunches.consume(claim);
+        if (!entry) {
+          return refusal(
+            "Unknown, expired, or already-redeemed Superbee View claim. Reopen the View.",
+            "NOT_FOUND",
+          );
+        }
+        const view = await (fixed ?? routes.get(entry.launchId))?.inspect(
+          entry.launchId,
+        );
+        const payload = view ? activePayload(view) : null;
+        if (!payload) {
+          return refusal(
+            "The pending View launch expired before it could be resolved. Reopen the View.",
+            "NOT_FOUND",
+          );
+        }
         return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Unknown, expired, or already-redeemed Superbee View claim. Reopen the View.",
-            },
-          ],
+          content: [{ type: "text", text: fallbackText(payload) }],
+          structuredContent: { ...payload },
         };
-      }
-      const view = await (fixed ?? routes.get(entry.launchId))?.inspect(
-        entry.launchId,
-      );
-      const payload = view ? activePayload(view) : null;
-      if (!payload) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: "The pending View launch expired before it could be resolved. Reopen the View.",
-            },
-          ],
-        };
-      }
-      return {
-        content: [{ type: "text", text: fallbackText(payload) }],
-        structuredContent: { ...payload },
-      };
-    },
+      }),
   );
 
   return server;
