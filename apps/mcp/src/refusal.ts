@@ -1,12 +1,17 @@
 // A refusal a program can read: the same sentence an agent reads, plus its code and whether the
-// same call may succeed later. Codes are passed through, never minted here: the host's code when a
-// hosted operation refused, the CLI resolver's stop or failure code, or a code from the CLI's
-// failure taxonomy (USAGE, NOT_FOUND, RUNTIME) where this server refuses on its own.
+// same call may succeed later. Codes are passed through where one exists: the host's code when a
+// hosted operation refused, the CLI resolver's stop or failure code. Where none does, this app
+// assigns one: USAGE, NOT_FOUND or RUNTIME from the CLI's failure taxonomy, NOT_FOUND for a missing
+// file, and "refused" for a host refusal that names no code.
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 /** A failure code as the CLI's error taxonomy spells it; any other code is not passed on. */
 export const FAILURE_CODE = /^[A-Z][A-Z_]{1,31}$/;
+/** A missing file or folder: the CLI's NOT_FOUND. */
+const MISSING_FILE_CODES = new Set(["ENOENT", "ENOTDIR"]);
+/** A system or library code (`EACCES`, `ERR_*`, `UND_ERR_*`): never part of the contract. */
+const SYSTEM_CODE = /^(?:E[A-Z0-9]+|ERR_[A-Z0-9_]*|UND_ERR_[A-Z0-9_]*)$/;
 
 export const refusalOutputSchema = z
   .object({
@@ -52,10 +57,22 @@ export function refusal(
   };
 }
 
-/** The CLI failure code an error carries, if it carries one. */
-export function failureCode(error: unknown): string | undefined {
+/** The code an error carries in the CLI's spelling, as a refusal's text shows it. */
+export function shownCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === "string" && FAILURE_CODE.test(code) ? code : undefined;
+}
+
+/**
+ * An error's code as a refusal's data carries it: its CLI failure code, NOT_FOUND for a missing
+ * file, or `fallback` when it has none or only a system or library code.
+ */
+export function failureCode(error: unknown, fallback: string): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code !== "string") return fallback;
+  if (MISSING_FILE_CODES.has(code)) return "NOT_FOUND";
+  if (SYSTEM_CODE.test(code) || !FAILURE_CODE.test(code)) return fallback;
+  return code;
 }
 
 /** The CLI's retry flag on an error (`details.retryable`). */
@@ -80,12 +97,13 @@ export function refusalFrom(
   text: string,
   fallback = "RUNTIME",
 ): CallToolResult {
-  const code =
-    failureCode(error) ??
-    (error instanceof z.ZodError ||
-    (error as { name?: unknown } | null)?.name === "SearchInputError"
+  const code = failureCode(
+    error,
+    error instanceof z.ZodError ||
+      (error as { name?: unknown } | null)?.name === "SearchInputError"
       ? "USAGE"
-      : fallback);
+      : fallback,
+  );
   return refusal(text, code, failureRetryable(error));
 }
 

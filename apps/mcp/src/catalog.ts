@@ -96,13 +96,25 @@ function normalizeWorkspaceSummaries(
   return workspaces;
 }
 
+// A label's middle and last characters, as WORKSPACE_LABEL_PATTERN spells them.
+const MID = "[a-z0-9._-]";
+const END = "[a-z0-9]";
 /**
  * An exact catalog ID, or a label that does not start with `bnd_`, around optional whitespace (the
- * selector is trimmed). One pattern so the advertised schema carries the rule it enforces.
+ * selector is trimmed). One pattern so the advertised schema carries the rule it enforces. It has
+ * no lookahead, which RE2-based validators cannot compile: a label is split by how much of `bnd_`
+ * it starts with, and each branch keeps the label's 64-character bound.
  */
-const anchorless = (pattern: RegExp) => pattern.source.slice(1, -1);
 const WORKSPACE_SELECTOR_PATTERN = new RegExp(
-  `^\\s*(?:${anchorless(WORKSPACE_ID_PATTERN)}|(?!bnd_)${anchorless(WORKSPACE_LABEL_PATTERN)})\\s*$`,
+  "^\\s*(?:" +
+    [
+      WORKSPACE_ID_PATTERN.source.slice(1, -1),
+      `[ac-z0-9](?:${MID}{0,62}${END})?`,
+      `b(?:[a-mo-z0-9]|[a-mo-z0-9._-]${MID}{0,61}${END})?`,
+      `bn(?:[a-ce-z0-9]|[a-ce-z0-9._-]${MID}{0,60}${END})?`,
+      `bnd(?:${END}|[a-z0-9.-]${MID}{0,59}${END})?`,
+    ].join("|") +
+    ")\\s*$",
 );
 
 export const workspaceSelectorSchema = z

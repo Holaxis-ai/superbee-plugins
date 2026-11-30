@@ -78,7 +78,10 @@ const REFUSAL_JSON_SCHEMA = {
   additionalProperties: false,
 };
 const WORKSPACE_PATTERN =
-  "^\\s*(?:bnd_[0-9a-f]{32}|(?!bnd_)[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\s*$";
+  "^\\s*(?:bnd_[0-9a-f]{32}|[ac-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?|b(?:[a-mo-z0-9]|[a-mo-z0-9._-][a-z0-9._-]{0,61}[a-z0-9])?|bn(?:[a-ce-z0-9]|[a-ce-z0-9._-][a-z0-9._-]{0,60}[a-z0-9])?|bnd(?:[a-z0-9]|[a-z0-9.-][a-z0-9._-]{0,59}[a-z0-9])?)\\s*$";
+/** The selector rule as 0.1.0-experimental.5 first advertised it, with a lookahead. */
+const LOOKAHEAD_WORKSPACE_PATTERN =
+  /^\s*(?:bnd_[0-9a-f]{32}|(?!bnd_)[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\s*$/u;
 const OPERATION_ID_PATTERN =
   "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*\\.v[1-9][0-9]*$";
 
@@ -494,7 +497,7 @@ async function pluginRefusals({ refused }, mode) {
     "show_document",
     { ...workspace, docId: "tasks/missing" },
     /^Could not display Superbee document 'tasks\/missing': ENOENT/,
-    "ENOENT",
+    "NOT_FOUND",
   );
   await refused(
     "list_views",
@@ -514,8 +517,93 @@ async function pluginRefusals({ refused }, mode) {
  * Each input rule the plugin advertises is one its tool enforces: the tool refuses what the
  * advertised schema rejects (in the same words as before), and both admit the rest.
  */
+/**
+ * The advertised selector pattern has no lookaround (RE2-based validators cannot compile one) and
+ * accepts exactly what the lookahead pattern and the selector rule accepted.
+ */
+function selectorPatternMatchesTheRule(pattern) {
+  assert.doesNotMatch(pattern, /\(\?[=!<]/, "no lookaround in " + pattern);
+  const advertised = new RegExp(pattern, "u");
+  const rule = (value) => {
+    const trimmed = value.trim();
+    return (
+      /^bnd_[0-9a-f]{32}$/.test(trimmed) ||
+      (/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/.test(trimmed) &&
+        !trimmed.startsWith("bnd_"))
+    );
+  };
+  const cases = [
+    "",
+    " ",
+    "a",
+    " alpha ",
+    "\talpha\n",
+    "Alpha",
+    "ro.a",
+    "notes.a",
+    "a-",
+    "-a",
+    "a b",
+    "a.b_c-d",
+    "bnd_",
+    "bnd_x",
+    "bnd_abc",
+    "bnd_" + "a".repeat(32),
+    "bnd_" + "A".repeat(32),
+    "bnd_" + "a".repeat(31),
+    "bnd_" + "a".repeat(33),
+    "a".repeat(64),
+    "a".repeat(65),
+    " " + "a".repeat(64) + " ",
+  ];
+  // Every string up to five characters over the letters that matter to the rule.
+  const letters = ["b", "n", "d", "_", "a", ".", "-", "0", "Z", " "];
+  let layer = [""];
+  for (let length = 1; length <= 5; length++) {
+    layer = layer.flatMap((prefix) => letters.map((c) => prefix + c));
+    cases.push(...layer);
+  }
+  // Labels at and around the 64-character bound, after each prefix of `bnd_`.
+  for (const prefix of ["", "a", "b", "bn", "bnd", "bnd_", "bnd.", "bnx", "bx"])
+    for (let length = 60; length <= 66; length++)
+      for (const [fill, last] of [
+        ["a", "a"],
+        ["-", "a"],
+        ["a", "-"],
+        ["_", "0"],
+      ])
+        if (length > prefix.length)
+          cases.push(
+            prefix +
+              fill.repeat(Math.max(0, length - prefix.length - 1)) +
+              last,
+          );
+  for (const value of cases) {
+    const accepted = advertised.test(value);
+    assert.equal(
+      accepted,
+      LOOKAHEAD_WORKSPACE_PATTERN.test(value),
+      `lookahead pattern differs on ${JSON.stringify(value)}`,
+    );
+    if (value.trim().length <= 64)
+      assert.equal(
+        accepted,
+        rule(value),
+        `selector rule differs on ${JSON.stringify(value)}`,
+      );
+  }
+  return cases.length;
+}
+
 async function advertisedInputRules({ client, call, refused }, folders) {
   const { tools } = await client.listTools();
+  const selectorCases = selectorPatternMatchesTheRule(
+    tools.find((t) => t.name === "list_operations").inputSchema.properties
+      .workspace.pattern,
+  );
+  console.log(
+    `The advertised workspace pattern matched the selector rule on ${selectorCases} inputs.`,
+  );
   const validator = new AjvJsonSchemaValidator();
   const advertised = Object.fromEntries(
     tools.map((t) => [t.name, validator.getValidator(t.inputSchema)]),

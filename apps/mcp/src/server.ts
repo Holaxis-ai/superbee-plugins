@@ -527,7 +527,7 @@ export function createMcpAppServer(
       return await catalog.open(selector);
     } catch (error) {
       throw new Refused(
-        failureCode(error) ?? "NOT_FOUND",
+        failureCode(error, "NOT_FOUND"),
         `Could not open Superbee workspace '${selector}'. Call list_workspaces and retry with an available exact ID or label.`,
         failureRetryable(error),
       );

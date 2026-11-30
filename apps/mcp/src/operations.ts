@@ -15,6 +15,7 @@ import { z } from "zod";
 import {
   failureCode,
   failureRetryable,
+  shownCode,
   okOrRefusal,
   refusal,
 } from "./refusal.js";
@@ -156,7 +157,7 @@ function failureResult(
   workspace: string,
   doing: string,
 ): CallToolResult {
-  const code = failureCode(error);
+  const code = shownCode(error);
   const retryable = failureRetryable(error);
   const next: Record<string, string> = {
     NOT_FOUND:
@@ -174,7 +175,7 @@ function failureResult(
     code !== undefined && Object.hasOwn(next, code) ? ` ${next[code]}` : "";
   return refusal(
     `Could not ${doing} for workspace '${workspace}'${code ? ` (${code}${retryable ? ", retryable" : ""})` : ""}.${tail}`,
-    code ?? "RUNTIME",
+    failureCode(error, "RUNTIME"),
     retryable,
   );
 }
