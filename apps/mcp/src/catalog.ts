@@ -9,6 +9,7 @@ import {
 } from "@superbee/cli/view-workspace/v1";
 import { z } from "zod";
 import { registerOperationTools } from "./operations.js";
+import { okOrRefusal, refusalFrom } from "./refusal.js";
 
 const WORKSPACE_ID_PATTERN = /^bnd_[0-9a-f]{32}$/;
 const WORKSPACE_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
@@ -95,15 +96,34 @@ function normalizeWorkspaceSummaries(
   return workspaces;
 }
 
+// A label's middle and last characters, as WORKSPACE_LABEL_PATTERN spells them.
+const MID = "[a-z0-9._-]";
+const END = "[a-z0-9]";
+/**
+ * An exact catalog ID, or a label that does not start with `bnd_`, around optional whitespace (the
+ * selector is trimmed). One pattern so the advertised schema carries the rule it enforces. It has
+ * no lookahead, which RE2-based validators cannot compile: a label is split by how much of `bnd_`
+ * it starts with, and each branch keeps the label's 64-character bound.
+ */
+const WORKSPACE_SELECTOR_PATTERN = new RegExp(
+  "^\\s*(?:" +
+    [
+      WORKSPACE_ID_PATTERN.source.slice(1, -1),
+      `[ac-z0-9](?:${MID}{0,62}${END})?`,
+      `b(?:[a-mo-z0-9]|[a-mo-z0-9._-]${MID}{0,61}${END})?`,
+      `bn(?:[a-ce-z0-9]|[a-ce-z0-9._-]${MID}{0,60}${END})?`,
+      `bnd(?:${END}|[a-z0-9.-]${MID}{0,59}${END})?`,
+    ].join("|") +
+    ")\\s*$",
+);
+
 export const workspaceSelectorSchema = z
   .string()
   .trim()
   .min(1)
   .max(64)
-  .refine(
-    (value) =>
-      WORKSPACE_ID_PATTERN.test(value) ||
-      (WORKSPACE_LABEL_PATTERN.test(value) && !value.startsWith("bnd_")),
+  .regex(
+    WORKSPACE_SELECTOR_PATTERN,
     "workspace must be an exact catalog ID or label",
   );
 
@@ -120,7 +140,7 @@ export function registerCatalogTools(
       description:
         "List the bounded private catalog of Superbee workspaces available for explicit selection. Results contain only stable IDs, labels, display names, availability, and each workspace's home (local, git, or hosted, all read and written through their folder); they never expose filesystem paths.",
       inputSchema: z.object({}).strict(),
-      outputSchema: listWorkspacesOutputSchema,
+      outputSchema: okOrRefusal(listWorkspacesOutputSchema),
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -169,16 +189,11 @@ export function registerCatalogTools(
             ...(notes.length > 0 ? { reachable_notes: notes } : {}),
           },
         };
-      } catch {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Could not list Superbee workspaces because the private workspace catalog is unavailable or invalid.",
-            },
-          ],
-        };
+      } catch (error) {
+        return refusalFrom(
+          error,
+          "Could not list Superbee workspaces because the private workspace catalog is unavailable or invalid.",
+        );
       }
     },
   );
