@@ -16,6 +16,7 @@ import type {
   OperationEnvelope,
   ViewWorkspace,
 } from "@superbee/cli/view-workspace/v1";
+import path from "node:path";
 import { z } from "zod";
 
 import { failureCode, failureRetryable } from "./refusal.js";
@@ -61,6 +62,80 @@ function refused(
   retryable = false,
 ): OperationEnvelope {
   return { ok: false, operationId, error: { code, message, retryable } };
+}
+
+/**
+ * The recipe operations. Some library versions resolve a `recipe` value that looks like a path
+ * as a folder on disk, which would let a tool read outside its bundle, so this app accepts
+ * recipe names only and keeps local paths out of their refusals.
+ */
+const RECIPE_OPERATIONS: ReadonlyMap<string, { readonly writes: boolean }> =
+  new Map([
+    ["recipes.preview-install.v1", { writes: false }],
+    ["recipes.apply-install.v1", { writes: true }],
+    ["recipes.preview-evolution.v1", { writes: false }],
+    ["recipes.apply-evolution.v1", { writes: true }],
+  ]);
+
+/** A source plugin's recipe, `plugin:recipe`: the one named form with a colon. */
+const PLUGIN_RECIPE = /^[a-z][a-z0-9-]{1,63}:[a-z][a-z0-9-]{1,63}$/;
+
+/**
+ * A path or URL rather than a name: a separator of either kind, a leading `.` or `~`, a drive
+ * letter, an absolute path, or any scheme other than the `plugin:recipe` form.
+ */
+export function recipeLooksLikePath(value: string): boolean {
+  const ref = value.trim();
+  return (
+    ref.includes("/") ||
+    ref.includes("\\") ||
+    ref.startsWith(".") ||
+    ref.startsWith("~") ||
+    /^[A-Za-z]:/.test(ref) ||
+    path.isAbsolute(ref) ||
+    path.win32.isAbsolute(ref) ||
+    /^file:/i.test(ref) ||
+    (ref.includes(":") && !PLUGIN_RECIPE.test(ref))
+  );
+}
+
+/** The contract's own wording, for the codes whose library message may name where it looked. */
+const RECIPE_MESSAGES: Readonly<Record<string, string>> = {
+  recipe_not_found: "No recipe source here offers that recipe.",
+  recipe_invalid: "The recipe cannot be read, or cannot target this bundle.",
+};
+
+/** An absolute or home-relative local path, or a `file:` URL, anywhere in a message. */
+const LOCAL_PATH =
+  /(?:^|[\s'"`(=,:])(?:\/[^\s/'"`]|~[\\/]|[A-Za-z]:[\\/]|\\\\)|file:/i;
+
+function refusedRecipePath(
+  operationId: string,
+  writes: boolean,
+): OperationEnvelope {
+  return {
+    ok: false,
+    operationId,
+    error: {
+      code: "recipe_not_found",
+      message: `${RECIPE_MESSAGES.recipe_not_found} Name a recipe; this server does not read a recipe from a path or URL.`,
+      retryable: false,
+      ...(writes ? { writeState: "not_applied" } : {}),
+    },
+  };
+}
+
+/** A recipe refusal without the library's wording where that wording could name a local path. */
+function withoutLocalPaths(envelope: OperationEnvelope): OperationEnvelope {
+  if (envelope.ok) return envelope;
+  const fixed =
+    RECIPE_MESSAGES[envelope.error.code] ??
+    (LOCAL_PATH.test(envelope.error.message)
+      ? "The recipe operation was refused. Its details are withheld because they named a local path."
+      : undefined);
+  return fixed === undefined
+    ? envelope
+    : { ...envelope, error: { ...envelope.error, message: fixed } };
 }
 
 /** The envelope as hosted answers it: data in `structuredContent`, repeated as JSON text. */
@@ -172,11 +247,21 @@ export function registerLocalOperationTools(
             ? (args as Record<string, unknown>)
             : {};
         const { bundleId, ...operationInput } = input;
+        const recipe = RECIPE_OPERATIONS.get(row.operationId);
+        // Refused before any bundle opens or the library runs, so nothing outside it is read.
+        if (
+          recipe &&
+          typeof operationInput.recipe === "string" &&
+          recipeLooksLikePath(operationInput.recipe)
+        )
+          return answer(refusedRecipePath(row.operationId, recipe.writes));
         const workspace = await workspaceFor(bundles, row.operationId, bundleId);
         if ("ok" in workspace) return answer(workspace);
-        return answer(
-          await workspace.runOperation(row.operationId, operationInput),
+        const envelope = await workspace.runOperation(
+          row.operationId,
+          operationInput,
         );
+        return answer(recipe ? withoutLocalPaths(envelope) : envelope);
       },
     );
   }

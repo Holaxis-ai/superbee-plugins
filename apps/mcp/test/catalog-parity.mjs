@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -575,6 +576,81 @@ async function hostedCheckoutWrites({ call, tool }, dir) {
   assert.equal(read.data.document.body, "Unsent.\n");
 }
 
+/**
+ * The recipe tools take recipe names only. A path or URL is refused as an unknown recipe before
+ * the library runs, without echoing where it pointed, so a recipe-shaped folder outside the
+ * bundle is neither read nor copied in. A built-in recipe still previews.
+ */
+async function recipeNamesOnly({ call, tool }, dir, bundle) {
+  const outside = path.join(dir, "outside-recipe");
+  const recipe = new URL("../../../recipes/resource/", import.meta.url);
+  await cp(recipe, outside, { recursive: true });
+  await cp(recipe, path.join(dir, "home", "outside-recipe"), {
+    recursive: true,
+  });
+  const copied = path.join(bundle, "conventions", "resource.md");
+  // Previewed and applied as a client would; the folder never reaches the bundle.
+  const preview = await call("preview_recipe_install", { recipe: outside });
+  const plan = preview.structuredContent?.data ?? {};
+  await call("apply_recipe_install", {
+    recipe: outside,
+    preparedAt: plan.preparedAt ?? new Date().toISOString(),
+    planToken: plan.planToken ?? "sha256:" + "0".repeat(64),
+  });
+  await assert.rejects(readFile(copied), { code: "ENOENT" });
+  const token = "sha256:" + "0".repeat(64);
+  const tools = {
+    preview_recipe_install: [{}, "recipes.preview-install.v1", false],
+    apply_recipe_install: [
+      { preparedAt: new Date().toISOString(), planToken: token },
+      "recipes.apply-install.v1",
+      true,
+    ],
+    preview_recipe_evolution: [{}, "recipes.preview-evolution.v1", false],
+    apply_recipe_evolution: [
+      { planToken: token },
+      "recipes.apply-evolution.v1",
+      true,
+    ],
+  };
+  const references = {
+    relative: path.relative(scratch, outside),
+    absolute: outside,
+    parent: `${path.relative(scratch, bundle)}/../outside-recipe`,
+    home: "~/outside-recipe",
+    fileUrl: pathToFileURL(outside).href,
+    drive: "C:outside-recipe",
+  };
+  for (const [name, [rest, operationId, writes]] of Object.entries(tools))
+    for (const [kind, reference] of Object.entries(references)) {
+      const reply = await call(name, { recipe: reference, ...rest });
+      const label = `${name} ${kind}`;
+      assert.equal(reply.isError, true, label);
+      assert.deepEqual(
+        reply.structuredContent,
+        {
+          ok: false,
+          operationId,
+          error: {
+            code: "recipe_not_found",
+            message:
+              "No recipe source here offers that recipe. Name a recipe; this server does not read a recipe from a path or URL.",
+            retryable: false,
+            ...(writes ? { writeState: "not_applied" } : {}),
+          },
+        },
+        label,
+      );
+      assert.ok(!reply.content[0].text.includes(dir), label);
+    }
+  await assert.rejects(readFile(copied), { code: "ENOENT" });
+  const builtin = (
+    await tool("preview_recipe_install", { recipe: "work-tracking" })
+  ).structuredContent;
+  assert.equal(builtin.ok, true, JSON.stringify(builtin));
+  assert.equal(builtin.data.recipe, "work-tracking");
+}
+
 /** Refusals the plugin answers as data, beyond the shared journeys. */
 async function pluginRefusals({ refused, call }, mode) {
   const workspace = mode === "catalog" ? { workspace: "alpha" } : {};
@@ -928,7 +1004,10 @@ async function exercise(command, prefix, dir, host, rows = undefined) {
         (await showDocument(session.tool)).html,
         /Unique alpha text/,
       );
-      if (plugin) await pluginRefusals(session, "fixed");
+      if (plugin) {
+        await pluginRefusals(session, "fixed");
+        await recipeNamesOnly(session, dir, folders.alpha);
+      }
       return surface(session.client, counts.fixed);
     },
     plugin,
