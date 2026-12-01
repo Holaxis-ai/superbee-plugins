@@ -2,7 +2,7 @@
 
 Community recipes and independently versioned integrations for [Superbee](https://github.com/Holaxis-ai/superbee).
 
-**[Use Superbee in your AI client](apps/mcp/README.md)**. Install the optional experimental MCP app to open documents and interactive Views in chat. Get the macOS Claude Desktop extension or the offline Node 24 packages for Codex, Claude Code and OpenCode. The guide includes verification and rollback for existing `superbee mcp` users.
+**[Use Superbee in your AI client](apps/mcp/README.md)**. Install the optional MCP app (`@superbee/mcp`) to read, search and edit documents and open interactive Views in chat. Get the macOS Claude Desktop extension or the offline Node 24 packages for Codex, Claude Code and OpenCode. The guide includes verification and rollback for existing `superbee mcp` users.
 
 - `recipes/` contains declarative models and Connector mappings.
 - `integrations/` contains provider adapters, synthetic fixtures and their tests.

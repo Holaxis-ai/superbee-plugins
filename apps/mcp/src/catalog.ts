@@ -127,6 +127,15 @@ export const workspaceSelectorSchema = z
     "workspace must be an exact catalog ID or label",
   );
 
+/** The selector rule as JSON Schema, for tools whose input schema is not a zod schema. */
+export const workspaceSelectorJsonSchema: Record<string, unknown> = (() => {
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(
+    workspaceSelectorSchema,
+    { io: "input" },
+  ) as Record<string, unknown>;
+  return schema;
+})();
+
 export function registerCatalogTools(
   server: McpServer,
   catalog: ViewWorkspaceCatalog,
@@ -138,7 +147,7 @@ export function registerCatalogTools(
     {
       title: "List Superbee workspaces",
       description:
-        "List the bounded private catalog of Superbee workspaces available for explicit selection. Results contain only stable IDs, labels, display names, availability, and each workspace's home (local, git, or hosted, all read and written through their folder); they never expose filesystem paths.",
+        "List the bounded private catalog of Superbee workspaces available for explicit selection. Pass an ID or label as bundleId to the document tools, or as workspace to the View tools. Results contain only stable IDs, labels, display names, availability, and each workspace's home (local, git, or hosted, all read and written through their folder); they never expose filesystem paths.",
       inputSchema: z.object({}).strict(),
       outputSchema: okOrRefusal(listWorkspacesOutputSchema),
       annotations: {

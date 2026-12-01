@@ -3,6 +3,7 @@ import type {
   ActiveView,
   ViewWorkspaceCatalog,
   BundlelessViewHost,
+  LocalOperationTool,
   ViewWorkspace,
 } from "@superbee/cli/view-workspace/v1";
 import {
@@ -35,8 +36,12 @@ import {
 } from "./pending-launches.js";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { RegisteredViewHandoff } from "./registered-view-receipt.js";
-import { registerCatalogTools, workspaceSelectorSchema } from "./catalog.js";
-import { registerSearchTool } from "./search.js";
+import {
+  registerCatalogTools,
+  workspaceSelectorJsonSchema,
+  workspaceSelectorSchema,
+} from "./catalog.js";
+import { registerLocalOperationTools } from "./operation-tools.js";
 import {
   attempt,
   failureCode,
@@ -512,6 +517,7 @@ function isWorkspace(host: LaunchHost): host is ViewWorkspace {
 
 export function createMcpAppServer(
   selection: ServerSelection,
+  operationTools: readonly LocalOperationTool[],
   pendingDocuments: DocumentClaims = new PendingClaimRegistry<DocumentPresentationPayload>(),
   registeredViews?: ClaimStore<RegisteredViewHandoff>,
 ): McpServer {
@@ -559,13 +565,19 @@ export function createMcpAppServer(
 
   const server = new McpServer({
     name: "Superbee Conversational Views",
-    version: "0.1.0-experimental.5",
+    version: "0.1.0-pre.1",
   });
   if (catalog) registerCatalogTools(server, catalog);
-  registerSearchTool(
+  registerLocalOperationTools(
     server,
-    select,
-    catalog ? workspaceSelectorSchema : undefined,
+    operationTools,
+    catalog
+      ? {
+          open: (selector) => catalog.open(selector),
+          selector: workspaceSelectorSchema,
+          selectorJsonSchema: workspaceSelectorJsonSchema,
+        }
+      : { fixed: fixed! },
   );
   const pendingLaunches = new PendingLaunchRegistry();
   const navigations = new Map<string, Promise<ActiveViewNavigation>>();
@@ -1237,8 +1249,9 @@ export function createMcpAppServer(
 
 export async function startMcpStdioServer(
   workspace: ServerSelection,
+  operationTools: readonly LocalOperationTool[],
   documentClaims?: DocumentClaims,
   registeredViews?: ClaimStore<RegisteredViewHandoff>,
 ): Promise<void> {
-  await createMcpAppServer(workspace, documentClaims, registeredViews).connect(new StdioServerTransport());
+  await createMcpAppServer(workspace, operationTools, documentClaims, registeredViews).connect(new StdioServerTransport());
 }

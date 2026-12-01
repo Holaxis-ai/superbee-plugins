@@ -3,6 +3,7 @@ import {
   openViewWorkspace,
   createViewWorkspaceCatalog,
   createBundlelessViewHost,
+  localOperationTools,
 } from "@superbee/cli/view-workspace/v1";
 import { desktopClaims } from "./desktop-claims.js";
 import { parseDocumentPresentationPayload } from "./document-contract.js";
@@ -19,6 +20,7 @@ async function main() {
       catalog: createViewWorkspaceCatalog({ actor }),
       bundleless: createBundlelessViewHost(),
     },
+    localOperationTools(),
     await desktopClaims(null, actor, "document", parseDocumentPresentationPayload),
     await desktopClaims(null, actor, "registered-view", parseRegisteredViewHandoff));
     return;
@@ -31,6 +33,7 @@ async function main() {
   const workspace = await openViewWorkspace("directory", directory, { actor });
   await startMcpStdioServer(
     workspace,
+    localOperationTools(),
     await desktopClaims(directory, actor, "document", parseDocumentPresentationPayload),
     registeredViews,
   );
