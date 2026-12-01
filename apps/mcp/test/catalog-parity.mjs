@@ -651,6 +651,64 @@ async function recipeNamesOnly({ call, tool }, dir, bundle) {
   assert.equal(builtin.data.recipe, "work-tracking");
 }
 
+/**
+ * `run_operation` reaches the two recipe previews by id on a local workspace, under the same
+ * names-only rule: a path or URL gets one fixed answer whether or not the folder exists, and
+ * no reply names the folder. A built-in recipe still previews. Needs `recipeNamesOnly` first.
+ */
+async function recipeNamesOnlyByRun({ call, tool }, dir, bundle) {
+  const kinds = (folder) => ({
+    relative: path.relative(scratch, path.join(dir, folder)),
+    absolute: path.join(dir, folder),
+    parent: `${path.relative(scratch, bundle)}/../${folder}`,
+    home: `~/${folder}`,
+    fileUrl: pathToFileURL(path.join(dir, folder)).href,
+  });
+  const existing = kinds("outside-recipe");
+  const missing = kinds("missing-recipe");
+  for (const operationId of [
+    "recipes.preview-install.v1",
+    "recipes.preview-evolution.v1",
+  ])
+    for (const kind of Object.keys(existing)) {
+      const replies = [];
+      for (const recipe of [existing[kind], missing[kind]]) {
+        const reply = await call("run_operation", {
+          workspace: "alpha",
+          operationId,
+          input: { recipe },
+        });
+        const label = `run_operation ${operationId} ${kind} ${recipe}`;
+        assert.equal(reply.isError, true, label);
+        assert.equal(
+          reply.structuredContent.error.code,
+          "recipe_not_found",
+          label,
+        );
+        assert.equal(
+          reply.content[0].text,
+          `Workspace 'alpha' refused ${operationId} (recipe_not_found): No recipe source here offers that recipe. Name a recipe; this server does not read a recipe from a path or URL.`,
+          label,
+        );
+        assert.ok(!reply.content[0].text.includes(dir), label);
+        replies.push(reply);
+      }
+      assert.deepEqual(replies[0], replies[1], `${operationId} ${kind}`);
+    }
+  const builtin = (
+    await tool("run_operation", {
+      workspace: "alpha",
+      operationId: "recipes.preview-install.v1",
+      input: { recipe: "work-tracking" },
+    })
+  ).structuredContent;
+  assert.equal(
+    builtin.result.recipe,
+    "work-tracking",
+    JSON.stringify(builtin),
+  );
+}
+
 /** Refusals the plugin answers as data, beyond the shared journeys. */
 async function pluginRefusals({ refused, call }, mode) {
   const workspace = mode === "catalog" ? { workspace: "alpha" } : {};
@@ -1023,6 +1081,7 @@ async function exercise(command, prefix, dir, host, rows = undefined) {
       const answers = await operations(session, host, folders, rows);
       if (plugin) {
         await hostedCheckoutWrites(session, dir);
+        await recipeNamesOnlyByRun(session, dir, folders.alpha);
         await pluginRefusals(session, "catalog");
         await advertisedInputRules(session, folders);
       }

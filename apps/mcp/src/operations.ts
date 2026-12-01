@@ -14,6 +14,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import { guardRecipeOperation } from "./recipe-guard.js";
 import {
   failureCode,
   failureRetryable,
@@ -324,10 +325,21 @@ export function registerOperationTools(
     async ({ workspace, operationId, input }): Promise<CallToolResult> => {
       let ran;
       try {
-        ran = await resolver.runOperation(
-          workspace,
+        ran = await guardRecipeOperation(
           operationId,
-          (input ?? {}) as JsonObject,
+          input,
+          () =>
+            resolver.runOperation(
+              workspace,
+              operationId,
+              (input ?? {}) as JsonObject,
+            ),
+          {
+            refuse: (refusal) => ({ ok: false as const, refusal }),
+            refusalOf: (answer) =>
+              !isStop(answer) && !answer.ok ? answer.refusal : undefined,
+            withRefusal: (answer, refusal) => ({ ...answer, refusal }),
+          },
         );
       } catch (error) {
         return failureResult(error, workspace, `run ${operationId}`);
