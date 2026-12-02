@@ -66,7 +66,7 @@ const OWN_TOOLS = [
   "show_view",
 ];
 
-/** Every row is one tool with the row's name, title, description, input and derived hints. */
+/** Every offered row is one tool with the row's name, title, description, input and derived hints. */
 async function operationTools({ tools, rows }) {
   assert.ok(rows.length > 0);
   assert.deepEqual(
@@ -228,7 +228,13 @@ try {
       ),
     ).href
   );
-  await operationTools({ tools, rows: library.localOperationTools() });
+  // Every row but documents.verify.v1: a verification is a person's act, not an agent's.
+  await operationTools({
+    tools,
+    rows: library
+      .localOperationTools()
+      .filter((row) => row.operationId !== "documents.verify.v1"),
+  });
   const resources = new Map();
   for (const r of (await client.listResources()).resources) {
     const { text } = (await client.readResource({ uri: r.uri })).contents[0];
