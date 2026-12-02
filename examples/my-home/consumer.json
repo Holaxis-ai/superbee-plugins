@@ -5,7 +5,7 @@
     {
       "id": "home",
       "provider": "core",
-      "kind": "My Home Home",
+      "kind": "My Home Property",
       "required": true,
       "fields": [
         "title"
@@ -24,7 +24,7 @@
           "label": "home",
           "target": {
             "provider": "core",
-            "kind": "My Home Home"
+            "kind": "My Home Property"
           }
         }
       ]
@@ -50,7 +50,7 @@
           "label": "at home",
           "target": {
             "provider": "core",
-            "kind": "My Home Home"
+            "kind": "My Home Property"
           }
         }
       ]
@@ -129,7 +129,7 @@
           "label": "home",
           "target": {
             "provider": "core",
-            "kind": "My Home Home"
+            "kind": "My Home Property"
           }
         }
       ]

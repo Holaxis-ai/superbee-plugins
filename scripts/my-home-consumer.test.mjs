@@ -93,7 +93,7 @@ test('My Home: installed public artifacts, inert composition and scoped fictiona
       assert.equal(ready.externalConsumers, 'unknown-out-of-scope');
       assert.equal((await preflightRecipeSet(proposed(selected.filter(s => s.key !== 'core')))).verdict, 'refused');
       const collision = proposed();
-      collision.placementInventories[0].files.push({path: 'conventions/duplicate-home.md', bytes: collision.observations[0].definitions.find(d => d.id === 'conventions/my-home-home').bytes});
+      collision.placementInventories[0].files.push({path: 'conventions/duplicate-home.md', bytes: collision.observations[0].definitions.find(d => d.id === 'conventions/my-home-property').bytes});
       assert.equal((await preflightRecipeSet(collision)).verdict, 'refused');
       const unsupported = proposed();
       unsupported.consumers = structuredClone(unsupported.consumers);
@@ -132,8 +132,10 @@ test('My Home: installed public artifacts, inert composition and scoped fictiona
       observed.placementInventories[0].observedVersion = 'native-owned-single-writer-fixture';
       assert.equal((await preflightRecipeSet(observed)).verdict, 'valid', 'actual installed bytes, separately from proposed evidence');
       for (const dir of recipeDirs) assert.equal((await native(['recipe', 'add', dir, '--actor', actor])).changed, false);
-      const id = 'conventions/my-home-home';
+      const id = 'conventions/my-home-property';
       const existing = await native(['doc', 'read', id]);
+      assert.equal(existing.title, 'Property');
+      assert.equal(existing.governs, 'My Home Property');
       await native(['doc', 'update', id, '--body', `${existing.body}\nLocal fictional customization.\n`, '--expected-version', existing.head_version, '--actor', actor]);
       const bytes = await readFile(path.join(bundle, `${id}.md`));
       const repeat = await native(['recipe', 'add', recipeDirs[0], '--actor', actor]);
@@ -167,7 +169,7 @@ test('My Home: installed public artifacts, inert composition and scoped fictiona
         ['bad-flood-area', ['--in_flood_hazard_area', 'maybe']],
         ['bad-map-date', ['--flood_map_date', '2026-02-30']],
       ]) {
-        const result = await sb(['new', 'My Home Home', `my-home/homes/${id}`, '--title', 'Fictional invalid home', ...args, '--actor', actor, '--dir', bundle], 2);
+        const result = await sb(['new', 'My Home Property', `my-home/homes/${id}`, '--title', 'Fictional invalid home', ...args, '--actor', actor, '--dir', bundle], 2);
         assert.match(JSON.stringify(result), /KIND_FIELD_TYPE|KIND_FIELD_VALUE/, id);
         assert.equal((await native(['list', '--limit', '0'])).docs.some(d => d.id.endsWith(`/${id}`)), false);
       }

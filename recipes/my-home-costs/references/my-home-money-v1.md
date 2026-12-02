@@ -29,9 +29,9 @@ selection: preferred creates no commitment. A commitment conclusion requires rep
 with authorized_by/authorization_basis; retain supplier-acceptance limitations. Saving any record
 cannot book work, agree a contract or execute a transfer.
 
-Project stores scope/status/responsibility, not duplicate budget amounts. Home financial reporting
+Project stores scope/status/responsibility, not duplicate budget amounts. Property financial reporting
 needs exactly one direct stable Project home link; space/asset links are contextual. Current
-Asset placement cannot move a historical job to another Home.
+Asset placement cannot move a historical job to another Property.
 
 ## Amount precision and policy
 
@@ -76,7 +76,7 @@ Absent quote expiry is unknown, not unlimited. Undated facts stay separate from 
 
 Use exactly one primary reporting scope across project, home and asset for an eligible total.
 related asset is context, not extra allocation. incurred for home preserves historical attribution;
-conflict with stable Project Home makes the affected report unresolved.
+a conflict with the Property linked to the Project makes the affected report unresolved.
 
 based on preserves monetary lineage; bills commitment connects invoice/order; settles invoice
 allocates a payment; credits invoice reduces billed cost; refunds payment links cash returned.
@@ -101,13 +101,13 @@ Rows never add to aggregate amounts on top of the header.
 Each partial/final payment is a separate actual fact allocated to its invoice. Payment does not
 rewrite invoice total. A deposit can count in gross paid without an invoice, but stays unallocated
 for invoice balances. Multi-invoice batching needs later allocation support. A shared multi-project
-fact has primary Home scope, shared_unallocated and ordinary Project citations: count once at Home
-and exclude from unsupported Project subtotals.
+fact with primary Property scope, shared_unallocated and ordinary Project citations counts once
+for the Property and is excluded from unsupported Project subtotals.
 
-Project reports select exact primary Project scope. Home roll-up membership is the assessed
-snapshot's (a) direct Home facts; (b) Project facts with one direct stable home; (c) Asset facts with
+Project reports select exact primary Project scope. Property roll-up membership is the assessed
+snapshot's (a) direct Property facts; (b) Project facts with one direct stable home; (c) Asset facts with
 explicit incurred for home. Never use current Asset/Space placement. Deduplicate effective fact
-families across paths; missing/conflicting attribution stays excluded. Home and Project budgets
+families across paths; missing/conflicting attribution stays excluded. Property and Project budgets
 may overlap: show separately rather than automatically adding them.
 
 ## Corrections, revisions and totals
