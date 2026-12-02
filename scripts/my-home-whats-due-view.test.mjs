@@ -89,7 +89,7 @@ function fixture(plans, visits, assets = 10, spaces = 3) {
     'My Home Maintenance Plan': Array.from({length: plans}, (_, i) => ({id: `my-home/maintenance/p${i}`, version: 'v1',
       frontmatter: fm(`Plan ${i}`, {plan_status: 'enabled', schedule_mode: 'manual_date', next_due_on: today})})),
     'My Home Service Record': Array.from({length: visits}, (_, i) => ({id: `my-home/services/v${i}`, version: 'v1', frontmatter: fm(`Visit ${i}`, {occurred_on: today})})),
-    'My Home Home': [{id: 'my-home/homes/h', version: 'v1', frontmatter: fm('Home', {timezone: 'Pacific/Kiritimati'})}],
+    'My Home Property': [{id: 'my-home/homes/h', version: 'v1', frontmatter: fm('Home', {timezone: 'Pacific/Kiritimati'})}],
     'My Home Space': Array.from({length: spaces}, (_, i) => ({id: `my-home/spaces/s${i}`, version: 'v1', frontmatter: fm(`Space ${i}`)})),
     'My Home Asset': Array.from({length: assets}, (_, i) => ({id: `my-home/assets/a${i}`, version: 'v1', frontmatter: fm(`Asset ${i}`)})),
   };
@@ -134,6 +134,16 @@ test('What\'s due: 300 plans and 300 visits take 23 edges calls of at most 32 id
   assert.deepEqual(last.notes, []);
   // Tiles never show a plan number before the plan-side calls are done.
   assert.equal(shown[0].next.plansFinal, false);
+});
+
+test('What\'s due: a plan linked directly to a Property shows its title', async () => {
+  const data = fixture(1, 0);
+  const plan = 'my-home/maintenance/p0';
+  const [property] = data.rows['My Home Property'];
+  property.frontmatter.title = 'Cedar House';
+  data.links = [{from: plan, to: property.id, text: 'home'}];
+  const shown = await draw(fakeBridge(data));
+  assert.equal(shown.at(-1).next.rows.find(row => row.id === plan).about, 'Cedar House');
 });
 
 test('What\'s due: a TOO_LARGE answer splits the call in half and retries, down to one id', async () => {

@@ -84,7 +84,7 @@
     {
       "id": "my-home/homes/h01",
       "frontmatter": {
-        "type": "My Home Home",
+        "type": "My Home Property",
         "title": "Mina apartment",
         "occupancy_role": "renter",
         "timezone": "Europe/London",
@@ -95,7 +95,7 @@
     {
       "id": "my-home/homes/h02",
       "frontmatter": {
-        "type": "My Home Home",
+        "type": "My Home Property",
         "title": "Dev home",
         "occupancy_role": "owner",
         "timezone": "America/New_York",

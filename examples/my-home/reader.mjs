@@ -39,7 +39,7 @@ const sameScope = (a,b) => a && b && a.kind === b.kind && a.id === b.id;
 function scopeTargetProblem(scope, index) {
   if (!scope) return 'one distinct primary subject is required';
   const target = index.get(scope.id);
-  const type = PREFIX + ({project:'Project',home:'Home',asset:'Asset',space:'Space'}[scope.kind]);
+  const type = PREFIX + ({project:'Project',home:'Property',asset:'Asset',space:'Space'}[scope.kind]);
   return target && fm(target).type === type ? null : `subject target must be an inspected ${type}`;
 }
 
@@ -99,7 +99,7 @@ export function assessMaintenance(documents, planId) {
     if(present(fields.occurred_on)&&present(fields.occurred_at)){unresolved.push(issue(service.id,'DATE_PRECISION_CONFLICT','use one occurrence date or instant'));continue;}
     if(present(fields.occurred_on)&&!typed('date',fields.occurred_on) || present(fields.occurred_at)&&!typed('datetime',fields.occurred_at)){unresolved.push(issue(service.id,'DATE_INVALID','Core rejects the supplied occurrence date/instant'));continue;}
     const where=['performed at home','performed in space'].flatMap(label=>targets(service,label).map(id=>({label,id})));
-    if(where.length>1 || where.some(w=>fm(index.get(w.id)??{frontmatter:{}}).type!==PREFIX+(w.label==='performed at home'?'Home':'Space'))){unresolved.push(issue(service.id,'OCCURRENCE_LOCATION','historical occurrence location is ambiguous or target is not inspected'));continue;}
+    if(where.length>1 || where.some(w=>fm(index.get(w.id)??{frontmatter:{}}).type!==PREFIX+(w.label==='performed at home'?'Property':'Space'))){unresolved.push(issue(service.id,'OCCURRENCE_LOCATION','historical occurrence location is ambiguous or target is not inspected'));continue;}
     qualifying.push({id:service.id,occurred_on:fields.occurred_on??null,occurred_at:fields.occurred_at??null,location:where[0]??null,reported_by:fields.reported_by??null,basis:fields.basis??'unknown',source_event_key:fields.source_event_key??null});
   }
   const keys=new Map();for(const q of qualifying)if(q.source_event_key){const ids=keys.get(q.source_event_key)??[];ids.push(q.id);keys.set(q.source_event_key,ids);}
@@ -133,7 +133,7 @@ export function assessMoney(documents,options={}) {
     const primary=scopeOf(doc);if(!primary)return {match:true,problem:'missing/ambiguous primary scope in the supplied snapshot'};
     const explicit=targets(doc,'incurred for home');
     if(explicit.length>1)return {match:true,problem:'historical Home attribution is ambiguous'};
-    if(explicit.some(id=>scopeTargetProblem({kind:'home',id},index)))return {match:true,problem:'historical Home attribution target must be an inspected My Home Home'};
+    if(explicit.some(id=>scopeTargetProblem({kind:'home',id},index)))return {match:true,problem:'historical Home attribution target must be an inspected My Home Property'};
     if(primary.kind==='home'){
       const problem=scopeTargetProblem(primary,index);
       if(problem)return {match:true,problem};
@@ -145,7 +145,7 @@ export function assessMoney(documents,options={}) {
     if(primary.kind==='project'){
       const project=index.get(primary.id), homes=project?targets(project,'home'):[];
       if(project&&fm(project).type===PREFIX+'Project'&&homes.length===1){
-        if(scopeTargetProblem({kind:'home',id:homes[0]},index))return {match:true,problem:'Project Home attribution target must be an inspected My Home Home'};
+        if(scopeTargetProblem({kind:'home',id:homes[0]},index))return {match:true,problem:'Project Home attribution target must be an inspected My Home Property'};
         return {match:homes[0]===scope.id,problem:explicit.length&&explicit[0]!==homes[0]?'conflicting historical Home attribution':null};
       }
       return {match:true,problem:'Project Home attribution is missing/ambiguous in the selected Home assessment'};

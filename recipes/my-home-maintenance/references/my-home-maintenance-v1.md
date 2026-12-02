@@ -27,7 +27,7 @@ native validation reports no warning. Never infer links from titles.
 
 performed at home or performed in space records historical occurrence location from evidence;
 at most one is meaningful. Current Asset placement cannot relocate an older service. Offsite
-servicing may remain prose without inventing a Home for a repair shop. Unknown site stays unknown.
+servicing may remain prose without inventing a Property for a repair shop. Unknown site stays unknown.
 
 ## Qualifying completion and correction
 
@@ -60,11 +60,11 @@ The first slice displays manual_date only. For plan_status: enabled:
 
 Missing/unknown/paused/retired status is not enabled. No date advances from Service completion,
 no is_due field is persisted, and no clock-time is implied. Classify today/past/future in the
-Plan's schedule_timezone, else its Home's timezone; without either, a view uses the viewer's own
+Plan's schedule_timezone, else its Property's timezone; without either, a view uses the viewer's own
 time zone. Missing basis stays unspecified, not invented manufacturer advice.
 
 When a person gives a due date, write plan_status: enabled, schedule_mode: manual_date and
-next_due_on. If neither the Plan (schedule_timezone) nor its Home (timezone) has a time zone, it is
+next_due_on. If neither the Plan (schedule_timezone) nor its Property (timezone) has a time zone, it is
 worth asking for the home's IANA time zone name so every viewer sees the same day; it is not
 required, because views then use the viewer's own.
 
@@ -93,18 +93,18 @@ still depends on the stated reason/evidence; this field does not authenticate ph
 ## What's due View
 
 The recipe carries one read-only View, `views-registry/my-home-whats-due`. It reads Plans and
-Services, plus Home, Space and Asset for names, and writes nothing. It applies the rules above:
+Services, plus Property, Space and Asset for names, and writes nothing. It applies the rules above:
 only an enabled `manual_date` Plan gets a date (a complete override first); it is counted as
 overdue, due in the next 30 days or later against today in its `schedule_timezone`, else its
-subject's Home `timezone`, else the viewer's own time zone. Paused plans are shown as paused and
+subject's Property `timezone`, else the viewer's own time zone. Paused plans are shown as paused and
 unknown or unset statuses as not active, never as due; retired Plans are left out. What a record
 is about comes from the host's typed links (`edges`), exactly as the host's link index states them
 (labels match exactly; the View parses no bodies; a label with two different targets is left
-unresolved). Plan counts show "–" until those links are known, so a Home's time zone that can be
+unresolved). Plan counts show "–" until those links are known, so a Property's time zone that can be
 known never changes a number already shown. When a record's links cannot be read (too many, a
 refusal, no reply, or a host without links), its row says "Some details couldn't load.", it is
 shown without what it is about, and a Plan without its own zone is counted by the viewer's date
-(as is a Plan whose Home sits behind such a record); when the host refused, the page also says so
+(as is a Plan whose Property sits behind such a record); when the host refused, the page also says so
 once. Such a row may move once the links can be read. Recent visits
 are dated Services from the past 12 months; a result other than `completed` is shown. When the host
 may have returned fewer rows than exist, the View says so.

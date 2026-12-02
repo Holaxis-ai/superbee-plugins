@@ -2,11 +2,11 @@
 
 This example exercises three inert recipes: [`my-home`](../../recipes/my-home/recipe.md),
 [`my-home-maintenance`](../../recipes/my-home-maintenance/recipe.md) and
-[`my-home-costs`](../../recipes/my-home-costs/recipe.md). Together they declare Home, Space,
+[`my-home-costs`](../../recipes/my-home-costs/recipe.md). Together they declare Property, Space,
 Asset, Source Record, Maintenance Plan, Service Record, Project and Money Record. Installing them creates no
 household inventory, model binding, scheduler, vendor contact, bank connection or payment.
 
-Start with a Home and one useful item or job. Rooms, equipment and detailed history can be added
+Start with a Property and one useful item or job. Rooms, equipment and detailed history can be added
 when needed. The fictional renter needs no full inventory or address. Financial alternatives
 need no Option/Decision hierarchy: separate quotes already preserve the offers.
 
@@ -50,6 +50,18 @@ the record it describes, in a field or in the body. No field, link or path chang
 Core release `0.3.3` and costs `0.1.4` drop the same instruction from two more sentences: a past
 sale or tax assessment is still never a Money Record, but nothing says it must stay only in the
 fetched record. No field, link or path changes.
+
+Core release `0.4.0` publishes Property as `My Home Property` at
+`conventions/my-home-property`. Maintenance and Costs `0.2.0` use the new type
+for their links and consumers. Property records still use `my-home/homes/`, and
+fields and link labels are unchanged.
+
+These releases work together for fresh installs. Existing bundles keep their
+installed definitions and stored `My Home Home` records. Moving them to the new
+versions requires migrating the old convention, record types and dependent
+definitions together. Reinstalling the cookbook does not perform that migration.
+Keep existing bundles on the matching earlier recipe versions until they have
+a migration plan.
 
 ## Run the executable example
 
