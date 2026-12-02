@@ -161,6 +161,17 @@ export async function producerJourney({ plugin, referenceBin, scratch, env, open
         { updater: person, producer: "claude-desktop/1.2.3" },
         `OKF ${okf} agent create`,
       );
+      // A Kind the agent drafts for the Note it created is recorded the same way.
+      const draft = (await tool("preview_kind_draft", { kind: "Note" })).structuredContent.data;
+      const applied = (
+        await tool("apply_kind_draft", { kind: "Note", planToken: draft.planToken })
+      ).structuredContent.data;
+      stored[okf].kindDraft = await recorded(folder, applied.documentId);
+      assert.deepEqual(
+        stored[okf].kindDraft,
+        { updater: person, producer: "claude-desktop/1.2.3" },
+        `OKF ${okf} agent Kind draft`,
+      );
       const { launchId } = (
         await tool("show_view", {
           mode: "transient",

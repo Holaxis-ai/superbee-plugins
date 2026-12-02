@@ -60,7 +60,6 @@ export const MCP_DOCUMENT_RESOURCE_URI = `ui://superbee/document-reader/v1/${res
 export const SHOW_VIEW_TOOL_NAME = "show_view";
 export const SHOW_DOCUMENT_TOOL_NAME = "show_document";
 export const RESOLVE_DOCUMENT_TOOL_NAME = "resolve_document";
-export const LIST_VIEWS_TOOL_NAME = "list_views";
 export const PREPARE_VIEW_ACTION_TOOL_NAME = "prepare_view_action";
 export const FINISH_VIEW_ACTION_TOOL_NAME = "finish_view_action";
 export const AUTHORIZE_DURABLE_VIEW_TOOL_NAME = "authorize_durable_view";
@@ -92,12 +91,6 @@ export function formatClaimMarker(claimId: string): string {
 function mintClaimId(): string {
   return randomBytes(16).toString("base64url");
 }
-const listViewsInputSchema = z
-  .object({
-    cursor: z.string().trim().min(1).max(1024).optional(),
-  })
-  .strict();
-
 const showDocumentInputSchema = z
   .object({ docId: z.string().trim().min(1).max(1024) })
   .strict();
@@ -120,60 +113,7 @@ function displayScalar(value: unknown): string | undefined {
   return trimmed || undefined;
 }
 
-const listViewsOutputSchema = z.object({
-  views: z.array(
-    z.object({
-      id: z.string(),
-      title: z.string(),
-      description: z.string().optional(),
-      access: z.enum(["bundle-read", "bundle-propose"]),
-      presentation: z.enum(["workspace", "inline", "adaptive"]).optional(),
-      timestamp: z.string().optional(),
-    }),
-  ),
-  shown: z.number().int().nonnegative(),
-  registeredTotal: z.number().int().nonnegative(),
-  excluded: z.number().int().nonnegative(),
-  invalidRegistrations: z.number().int().nonnegative(),
-  pageUnavailableEntries: z.number().int().nonnegative(),
-  skippedDocuments: z.number().int().nonnegative(),
-  examined: z.number().int().nonnegative(),
-  truncated: z.boolean(),
-  nextCursor: z.string().optional(),
-});
 
-function encodeViewCursor(afterId: string): string {
-  return Buffer.from(JSON.stringify({ v: 1, afterId }), "utf8").toString(
-    "base64url",
-  );
-}
-
-function decodeViewCursor(cursor: string | undefined): string | undefined {
-  if (cursor === undefined) return undefined;
-  let value: unknown;
-  try {
-    value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-  } catch {
-    throw new Refused(
-      "USAGE",
-      "cursor is not a valid Superbee View catalog cursor",
-    );
-  }
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.keys(value).sort().join(",") !== "afterId,v" ||
-    (value as { v?: unknown }).v !== 1 ||
-    typeof (value as { afterId?: unknown }).afterId !== "string"
-  ) {
-    throw new Refused(
-      "USAGE",
-      "cursor is not a valid Superbee View catalog cursor",
-    );
-  }
-  return (value as { afterId: string }).afterId;
-}
 
 const durableInputSchema = z
   .object({
@@ -438,53 +378,6 @@ async function presentDocument(
   }
 }
 
-async function listViews(
-  workspace: ViewWorkspace,
-  cursor: string | undefined,
-): Promise<CallToolResult> {
-  try {
-    const afterId = decodeViewCursor(cursor);
-    const catalog = await workspace.listViews(afterId);
-    const payload = {
-      views: catalog.entries.map((entry) => ({
-        id: entry.id,
-        title: entry.title,
-        ...(entry.description ? { description: entry.description } : {}),
-        access: entry.access,
-        ...(entry.presentation ? { presentation: entry.presentation } : {}),
-        ...(entry.timestamp ? { timestamp: entry.timestamp } : {}),
-      })),
-      shown: catalog.entries.length,
-      registeredTotal: catalog.registeredTotal,
-      excluded: catalog.excludedAccess,
-      invalidRegistrations: catalog.invalidRegistrations,
-      pageUnavailableEntries: catalog.pageUnavailableEntries,
-      skippedDocuments: catalog.skippedDocuments,
-      examined: catalog.examined,
-      truncated: catalog.truncated,
-      ...(catalog.nextAfterId
-        ? { nextCursor: encodeViewCursor(catalog.nextAfterId) }
-        : {}),
-    };
-    return {
-      content: [
-        {
-          type: "text",
-          text:
-            catalog.registeredTotal === 0
-              ? "No registered active Views are available to this MCP host."
-              : `Found ${catalog.registeredTotal} registered active View registration(s); showing ${catalog.entries.length} admitted View(s) from ${catalog.examined} examined.`,
-        },
-      ],
-      structuredContent: payload,
-    };
-  } catch (error) {
-    return refusalFrom(
-      error,
-      `Could not list Superbee Views: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-}
 
 async function resolveDocumentClaim(
   pendingDocuments: DocumentClaims,
@@ -697,34 +590,6 @@ export function createMcpAppServer(
           await select("workspace" in input ? input.workspace : undefined),
           input.docId,
           pendingDocuments,
-        ),
-      ),
-  );
-
-  registerAppTool(
-    server,
-    LIST_VIEWS_TOOL_NAME,
-    {
-      title: "List registered Superbee Views",
-      description:
-        "List existing durable bundle Views that this MCP host can invoke by exact id with show_view. Results are deterministic and bounded; use nextCursor to continue.",
-      inputSchema: catalog
-        ? listViewsInputSchema.extend({ workspace: workspaceSelectorSchema })
-        : listViewsInputSchema,
-      outputSchema: okOrRefusal(listViewsOutputSchema),
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      _meta: { ui: { visibility: ["model"] } },
-    },
-    async (input): Promise<CallToolResult> =>
-      attempt(async () =>
-        listViews(
-          await select("workspace" in input ? input.workspace : undefined),
-          input.cursor,
         ),
       ),
   );

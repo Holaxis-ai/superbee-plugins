@@ -9,7 +9,7 @@ The document tools are the ones the hosted Superbee service offers, with the sam
 - Each tool takes `bundleId`. In catalog mode, pass a catalog ID or label from `list_workspaces`. With a fixed folder you can leave it out.
 - Writes change the folder. A write the agent makes is attributed to you, the server's `--actor`, and marked as produced by the agent: the name and version your AI client reports, such as `claude-ai/0.1.0`, or `unnamed-agent/unknown` if it reports none. A recipe install or evolution records you and the recipe, not the agent. An edit you confirm in a View is yours alone; only a client that displays MCP Apps Views can ask you to confirm one. The app does not offer `verify_document`, because a verification is your own act; use `superbee doc verify`. In a hosted checkout they follow the CLI's checkout rules and reach the host at the next `superbee sync`. A write the checkout holds is refused with `invalid_input`, and nothing is written.
 - In catalog mode, `list_operations` and `run_operation` run reads by operation ID on any workspace. They never run a write.
-- The View tools (`show_document`, `list_views`, `show_view` and the rest) still take `workspace`.
+- The View tools (`show_document`, `show_view` and the rest) still take `workspace`.
 
 Version `0.1.0-pre.1` changed `search_documents`. It takes `bundleId` instead of `workspace` and answers with the envelope above.
 

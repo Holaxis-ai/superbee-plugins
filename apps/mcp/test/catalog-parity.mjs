@@ -114,7 +114,7 @@ function withPluginAdditions(name, reference) {
 }
 
 /** The reference tools the plugin replaced with the shared operation tools. */
-const REPLACED = new Set(["search_documents"]);
+const REPLACED = new Set(["search_documents", "list_views"]);
 
 /**
  * A document tool as the plugin advertises it: the row's contract input plus `bundleId` (a
@@ -795,12 +795,6 @@ async function pluginRefusals({ refused, call }, mode) {
     /^Could not display Superbee document 'tasks\/missing': The document was not found\.$/,
     "NOT_FOUND",
   );
-  await refused(
-    "list_views",
-    { ...workspace, cursor: "not-a-cursor" },
-    /^Could not list Superbee Views: cursor is not a valid/,
-    "USAGE",
-  );
   const search = await call("search_documents", {
     ...(mode === "catalog" ? { bundleId: "alpha" } : {}),
     query: "alpha",
@@ -934,7 +928,6 @@ async function advertisedInputRules({ client, call, refused }, folders) {
     list_operations: {},
     run_operation: { operationId: history },
     show_document: { docId },
-    list_views: {},
     show_view: { viewId },
   };
   for (const workspace of [
@@ -1197,7 +1190,7 @@ try {
       "the library lists documents.verify.v1",
     );
     const rows = libraryRows.filter((row) => row.operationId !== VERIFY);
-    assert.equal(rows.length, 23, "operation tools the app offers");
+    assert.equal(rows.length, 24, "operation tools the app offers");
     const actual = await exercise(
       plugin,
       [],

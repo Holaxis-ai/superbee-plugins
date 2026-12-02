@@ -56,7 +56,6 @@ const OWN_TOOLS = [
   "close_durable_view",
   "durable_view_bridge",
   "finish_view_action",
-  "list_views",
   "poll_durable_view",
   "prepare_view_action",
   "resolve_document",
@@ -260,8 +259,8 @@ try {
   const original = await document();
   assert.match(original.html, /<strong>formatted<\/strong>/);
   assert.ok(
-    (await tool("list_views", {})).structuredContent.views.some(
-      (view) => view.id === viewId,
+    (await tool("list_views", {})).structuredContent.data.views.some(
+      (view) => view.registryId === viewId,
     ),
   );
   const searched = (await tool("search_documents", { query: "formatted" }))
