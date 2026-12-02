@@ -29,15 +29,19 @@ async function main() {
   }
   if (values.dir !== undefined && values.workspace !== undefined)
     throw new Error("Select exactly one workspace with --dir or --workspace.");
-  const { selection, operationTools } = await openWorkspace(
+  const { source, operationTools } = await openWorkspace(
     values.dir,
     values.workspace,
     values.actor,
   );
   const { startMcpStdioServer } = await import("./server.js");
-  await startMcpStdioServer(selection, operationTools);
+  await startMcpStdioServer(source, operationTools);
 }
 
+/**
+ * Checks a fixed bundle once with the person alone, then answers a source the server opens for
+ * each connection with that connection's agent as the producer.
+ */
 async function openWorkspace(dir?: string, workspace?: string, actor?: string) {
   const provider = await import("@superbee/cli/view-workspace/v1").catch(
     (error: NodeJS.ErrnoException) => {
@@ -61,21 +65,24 @@ async function openWorkspace(dir?: string, workspace?: string, actor?: string) {
       "Install the compatible @superbee/cli tarball with catalog, bundleless View and operation tool support.",
     );
   const operationTools = provider.localOperationTools();
-  if (dir === undefined && workspace === undefined)
+  if (dir === undefined && workspace === undefined) {
     return {
-      selection: {
-        catalog: provider.createViewWorkspaceCatalog({ actor }),
-        bundleless: provider.createBundlelessViewHost(),
+      source: {
+        catalog: true,
+        open: async (producer: string) => ({
+          catalog: provider.createViewWorkspaceCatalog({ actor, producer }),
+          bundleless: provider.createBundlelessViewHost(),
+        }),
       },
       operationTools,
     };
-  return {
-    selection:
-      dir !== undefined
-        ? await provider.openViewWorkspace("directory", dir, { actor })
-        : await provider.openViewWorkspace("catalog", workspace!, { actor }),
-    operationTools,
-  };
+  }
+  const open = (producer?: string) =>
+    dir !== undefined
+      ? provider.openViewWorkspace("directory", dir, { actor, producer })
+      : provider.openViewWorkspace("catalog", workspace!, { actor, producer });
+  await open();
+  return { source: { catalog: false, open }, operationTools };
 }
 main().catch((error) => {
   process.stderr.write(

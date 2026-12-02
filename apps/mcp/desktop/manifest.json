@@ -39,7 +39,7 @@
     "actor": {
       "type": "string",
       "title": "Actor",
-      "description": "Enter the identity to record for confirmed edits, for example human:editor.",
+      "description": "Enter your own identity, for example human:editor. Writes the agent makes are attributed to you and marked as produced by the agent, except recipe installs and evolutions, which record you and the recipe. Edits you confirm in a View are yours.",
       "required": true
     },
     "catalog": {

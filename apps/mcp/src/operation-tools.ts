@@ -22,7 +22,7 @@ import { failureCode, failureRetryable } from "./refusal.js";
 
 /** How a tool finds its bundle: the one this server was started on, or one from the catalog. */
 export type BundleSelection =
-  | { readonly fixed: ViewWorkspace }
+  | { readonly fixed: () => Promise<ViewWorkspace> }
   | {
       readonly open: (selector: string) => Promise<ViewWorkspace>;
       readonly selector: z.ZodType<string>;
@@ -120,10 +120,21 @@ async function workspaceFor(
   bundleId: unknown,
 ): Promise<ViewWorkspace | OperationEnvelope> {
   if ("fixed" in bundles) {
-    if (bundleId === undefined) return bundles.fixed;
-    const name = bundles.fixed.name;
+    let fixed: ViewWorkspace;
+    try {
+      fixed = await bundles.fixed();
+    } catch (error) {
+      return refused(
+        operationId,
+        "bundle_unavailable",
+        "Could not open this server's bundle. Check that its folder is still there and retry.",
+        failureRetryable(error),
+      );
+    }
+    if (bundleId === undefined) return fixed;
+    const name = fixed.name;
     if (typeof bundleId === "string" && bundleId.trim() === name)
-      return bundles.fixed;
+      return fixed;
     return refused(
       operationId,
       "invalid_input",

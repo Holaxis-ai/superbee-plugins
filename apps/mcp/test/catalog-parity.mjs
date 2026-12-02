@@ -26,6 +26,7 @@ import {
   hostedWorkspace,
   startHostedFixture,
 } from "./fixtures/catalog-host.mjs";
+import { appShellClient, producerJourney } from "./producer.mjs";
 
 const run = promisify(execFile);
 const [cliTgz, referenceBin] = process.argv.slice(2);
@@ -113,7 +114,7 @@ function withPluginAdditions(name, reference) {
 }
 
 /** The reference tools the plugin replaced with the shared operation tools. */
-const REPLACED = new Set(["search_documents"]);
+const REPLACED = new Set(["search_documents", "list_views"]);
 
 /**
  * A document tool as the plugin advertises it: the row's contract input plus `bundleId` (a
@@ -170,7 +171,7 @@ function operationToolContract(row, mode) {
 }
 
 async function withClient(command, args, env, exercise, plugin = false) {
-  const client = new Client({ name: "parity-fixture", version: "1" });
+  const client = new Client({ name: "parity-fixture", version: "1" }, appShellClient);
   try {
     await client.connect(
       new StdioClientTransport({
@@ -794,12 +795,6 @@ async function pluginRefusals({ refused, call }, mode) {
     /^Could not display Superbee document 'tasks\/missing': The document was not found\.$/,
     "NOT_FOUND",
   );
-  await refused(
-    "list_views",
-    { ...workspace, cursor: "not-a-cursor" },
-    /^Could not list Superbee Views: cursor is not a valid/,
-    "USAGE",
-  );
   const search = await call("search_documents", {
     ...(mode === "catalog" ? { bundleId: "alpha" } : {}),
     query: "alpha",
@@ -933,7 +928,6 @@ async function advertisedInputRules({ client, call, refused }, folders) {
     list_operations: {},
     run_operation: { operationId: history },
     show_document: { docId },
-    list_views: {},
     show_view: { viewId },
   };
   for (const workspace of [
@@ -1181,7 +1175,7 @@ try {
     );
     const plugin = path.join(install, "node_modules", ".bin", "superbee-mcp");
     // The installed library's tools table: the source of every document tool the plugin offers.
-    const { localOperationTools } = await import(
+    const { localOperationTools, openViewWorkspace } = await import(
       pathToFileURL(
         createRequire(path.join(install, "package.json")).resolve(
           "@superbee/cli/view-workspace/v1",
@@ -1196,7 +1190,7 @@ try {
       "the library lists documents.verify.v1",
     );
     const rows = libraryRows.filter((row) => row.operationId !== VERIFY);
-    assert.equal(rows.length, 20, "operation tools the app offers");
+    assert.equal(rows.length, 24, "operation tools the app offers");
     const actual = await exercise(
       plugin,
       [],
@@ -1233,6 +1227,24 @@ try {
       actual.catalog.operations,
       expected.catalog.operations,
       "hosted operation responses",
+    );
+    const producerHome = path.join(scratch, "producer-home");
+    await mkdir(producerHome, { recursive: true });
+    const stored = await producerJourney({
+      plugin,
+      referenceBin,
+      scratch,
+      env: {
+        PATH: process.env.PATH,
+        HOME: producerHome,
+        USERPROFILE: producerHome,
+        SUPERBEE_NO_AUTOPULL: "1",
+        SUPERBEE_NO_UPDATE_CHECK: "1",
+      },
+      openViewWorkspace,
+    });
+    console.log(
+      `Agent writes recorded the person as updater and the connected agent as producer, confirmed edits the person in both, on OKF 0.2 and 0.3, in fixed and catalog mode: ${JSON.stringify(stored)}.`,
     );
     console.log(
       `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists less documents.verify.v1, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
