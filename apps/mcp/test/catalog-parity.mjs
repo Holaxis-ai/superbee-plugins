@@ -508,8 +508,6 @@ async function localOperations({ tool, refused }, list, folders, rows) {
     rows
       .filter((row) => !row.writes)
       .map((row) => row.operationId)
-      // The by-id door lists every library read, the held-back Kind draft preview too.
-      .concat("kinds.preview-draft.v1")
       .sort(),
   );
   const read = (
@@ -584,8 +582,6 @@ async function hostedCheckoutWrites({ call, tool }, dir) {
 
 /** The one library operation the app does not offer. */
 const VERIFY = "documents.verify.v1";
-// Held back until the library records the agent as a Kind draft's producer.
-const KIND_DRAFT = ["kinds.preview-draft.v1", "kinds.apply-draft.v1"];
 
 /** The library's answer when an operations door is given a recipe path or URL. */
 const PLACE_REFUSED =
@@ -1200,10 +1196,8 @@ try {
       libraryRows.some((row) => row.operationId === VERIFY),
       "the library lists documents.verify.v1",
     );
-    const rows = libraryRows.filter(
-      (row) => row.operationId !== VERIFY && !KIND_DRAFT.includes(row.operationId),
-    );
-    assert.equal(rows.length, 21, "operation tools the app offers");
+    const rows = libraryRows.filter((row) => row.operationId !== VERIFY);
+    assert.equal(rows.length, 23, "operation tools the app offers");
     const actual = await exercise(
       plugin,
       [],
@@ -1260,7 +1254,7 @@ try {
       `Agent writes recorded the person as updater and the connected agent as producer, confirmed edits the person in both, on OKF 0.2 and 0.3, in fixed and catalog mode: ${JSON.stringify(stored)}.`,
     );
     console.log(
-      `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists less documents.verify.v1 and the held-back Kind draft tools, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
+      `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists less documents.verify.v1, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
     );
   } finally {
     await host.close();

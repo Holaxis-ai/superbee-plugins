@@ -234,15 +234,7 @@ try {
     tools,
     rows: library
       .localOperationTools()
-      .filter(
-        (row) =>
-          ![
-            "documents.verify.v1",
-            // Held back until the library records the agent as a Kind draft's producer.
-            "kinds.preview-draft.v1",
-            "kinds.apply-draft.v1",
-          ].includes(row.operationId),
-      ),
+      .filter((row) => row.operationId !== "documents.verify.v1"),
   });
   const resources = new Map();
   for (const r of (await client.listResources()).resources) {

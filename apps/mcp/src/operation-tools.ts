@@ -162,12 +162,7 @@ async function workspaceFor(
 }
 
 // A verification is a person's act; this door's caller is an agent, so it is not offered.
-// The Kind draft tools are held back until the library records the agent as the draft's producer.
-const NOT_OFFERED = new Set([
-  "documents.verify.v1",
-  "kinds.preview-draft.v1",
-  "kinds.apply-draft.v1",
-]);
+const NOT_OFFERED = new Set(["documents.verify.v1"]);
 
 /** Register one tool per row this app offers; returns the names registered. */
 export function registerLocalOperationTools(
