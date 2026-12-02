@@ -150,12 +150,16 @@ async function workspaceFor(
   }
 }
 
-/** Register one tool per row; returns the names registered. */
+// A verification is a person's act; this door's caller is an agent, so it is not offered.
+const NOT_OFFERED = new Set(["documents.verify.v1"]);
+
+/** Register one tool per row this app offers; returns the names registered. */
 export function registerLocalOperationTools(
   server: McpServer,
-  rows: readonly LocalOperationTool[],
+  allRows: readonly LocalOperationTool[],
   bundles: BundleSelection,
 ): string[] {
+  const rows = allRows.filter((row) => !NOT_OFFERED.has(row.operationId));
   for (const row of rows) {
     const annotations = operationAnnotations(row);
     server.registerTool(

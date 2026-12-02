@@ -519,14 +519,17 @@ async function localOperations({ tool, refused }, list, folders, rows) {
   assert.match(read.result.document.body, /Unique alpha text/);
   const file = path.join(folders.alpha, docId + ".md");
   const before = await readFile(file, "utf8");
-  const writes = rows.filter((row) => row.writes);
-  assert.ok(writes.length > 0);
-  for (const row of writes)
+  const writes = [
+    ...rows.filter((row) => row.writes).map((row) => row.operationId),
+    VERIFY,
+  ];
+  assert.ok(writes.length > 1);
+  for (const operationId of writes)
     await refused(
       "run_operation",
       {
         workspace: "alpha",
-        operationId: row.operationId,
+        operationId,
         input: { documentId: docId, expectedVersion: "sha256:" + "0".repeat(64) },
       },
       /unknown_operation/,
@@ -575,6 +578,9 @@ async function hostedCheckoutWrites({ call, tool }, dir) {
   ).structuredContent;
   assert.equal(read.data.document.body, "Unsent.\n");
 }
+
+/** The one library operation the app does not offer. */
+const VERIFY = "documents.verify.v1";
 
 /** The library's answer when an operations door is given a recipe path or URL. */
 const PLACE_REFUSED =
@@ -1182,7 +1188,15 @@ try {
         ),
       ).href
     );
-    const rows = localOperationTools();
+    // The library's rows less documents.verify.v1, which the app does not offer: a
+    // verification is a person's act, and this door's caller is an agent.
+    const libraryRows = localOperationTools();
+    assert.ok(
+      libraryRows.some((row) => row.operationId === VERIFY),
+      "the library lists documents.verify.v1",
+    );
+    const rows = libraryRows.filter((row) => row.operationId !== VERIFY);
+    assert.equal(rows.length, 20, "operation tools the app offers");
     const actual = await exercise(
       plugin,
       [],
@@ -1194,6 +1208,7 @@ try {
       ["fixed", actual.fixed, expected.fixed],
       ["catalog", actual.catalog.tools, expected.catalog.tools],
     ]) {
+      assert.ok(!("verify_document" in pluginTools), mode + " verify_document");
       const kept = Object.keys(bundledTools).filter((n) => !REPLACED.has(n));
       assert.deepEqual(
         Object.keys(pluginTools).sort(),
@@ -1220,7 +1235,7 @@ try {
       "hosted operation responses",
     );
     console.log(
-      `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
+      `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists less documents.verify.v1, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
     );
   } finally {
     await host.close();
