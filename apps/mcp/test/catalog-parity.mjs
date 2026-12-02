@@ -576,10 +576,15 @@ async function hostedCheckoutWrites({ call, tool }, dir) {
   assert.equal(read.data.document.body, "Unsent.\n");
 }
 
+/** The library's answer when an operations door is given a recipe path or URL. */
+const PLACE_REFUSED =
+  "this door names recipes; it does not read a recipe from a path or URL";
+
 /**
- * The recipe tools take recipe names only. A path or URL is refused as an unknown recipe before
- * the library runs, without echoing where it pointed, so a recipe-shaped folder outside the
- * bundle is neither read nor copied in. A built-in recipe still previews.
+ * The recipe tools take recipe names only: the library's operations doors offer no folder source,
+ * so a path or URL is refused as an unknown recipe without echoing where it pointed, and a
+ * recipe-shaped folder outside the bundle is neither read nor copied in. A built-in recipe still
+ * previews.
  */
 async function recipeNamesOnly({ call, tool }, dir, bundle) {
   const outside = path.join(dir, "outside-recipe");
@@ -633,8 +638,7 @@ async function recipeNamesOnly({ call, tool }, dir, bundle) {
           operationId,
           error: {
             code: "recipe_not_found",
-            message:
-              "No recipe source here offers that recipe. Name a recipe; this server does not read a recipe from a path or URL.",
+            message: PLACE_REFUSED,
             retryable: false,
             ...(writes ? { writeState: "not_applied" } : {}),
           },
@@ -649,6 +653,12 @@ async function recipeNamesOnly({ call, tool }, dir, bundle) {
   ).structuredContent;
   assert.equal(builtin.ok, true, JSON.stringify(builtin));
   assert.equal(builtin.data.recipe, "work-tracking");
+  // A name no source offers is refused without naming a local folder.
+  for (const recipe of ["no-such-recipe", "no-such-plugin:recipe"]) {
+    const reply = await call("preview_recipe_install", { recipe });
+    assert.equal(reply.structuredContent.error.code, "recipe_not_found", recipe);
+    assert.ok(!reply.content[0].text.includes(dir), recipe);
+  }
 }
 
 /**
@@ -687,7 +697,7 @@ async function recipeNamesOnlyByRun({ call, tool }, dir, bundle) {
         );
         assert.equal(
           reply.content[0].text,
-          `Workspace 'alpha' refused ${operationId} (recipe_not_found): No recipe source here offers that recipe. Name a recipe; this server does not read a recipe from a path or URL.`,
+          `Workspace 'alpha' refused ${operationId} (recipe_not_found): ${PLACE_REFUSED}`,
           label,
         );
         assert.ok(!reply.content[0].text.includes(dir), label);

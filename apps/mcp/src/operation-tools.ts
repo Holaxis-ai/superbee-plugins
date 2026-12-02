@@ -18,7 +18,6 @@ import type {
 } from "@superbee/cli/view-workspace/v1";
 import { z } from "zod";
 
-import { guardRecipeOperation } from "./recipe-guard.js";
 import { failureCode, failureRetryable } from "./refusal.js";
 
 /** How a tool finds its bundle: the one this server was started on, or one from the catalog. */
@@ -173,34 +172,14 @@ export function registerLocalOperationTools(
             ? (args as Record<string, unknown>)
             : {};
         const { bundleId, ...operationInput } = input;
+        const workspace = await workspaceFor(
+          bundles,
+          row.operationId,
+          bundleId,
+        );
+        if ("ok" in workspace) return answer(workspace);
         return answer(
-          await guardRecipeOperation<OperationEnvelope>(
-            row.operationId,
-            operationInput,
-            async () => {
-              const workspace = await workspaceFor(
-                bundles,
-                row.operationId,
-                bundleId,
-              );
-              if ("ok" in workspace) return workspace;
-              return workspace.runOperation(row.operationId, operationInput);
-            },
-            {
-              refuse: (error) => ({
-                ok: false,
-                operationId: row.operationId,
-                error,
-              }),
-              refusalOf: (envelope) =>
-                envelope.ok ? undefined : envelope.error,
-              withRefusal: (envelope, error) => ({
-                ...envelope,
-                ok: false,
-                error,
-              }),
-            },
-          ),
+          await workspace.runOperation(row.operationId, operationInput),
         );
       },
     );
