@@ -41,6 +41,7 @@ import {
   workspaceSelectorJsonSchema,
   workspaceSelectorSchema,
 } from "./catalog.js";
+import { agentProducer } from "./agent-producer.js";
 import { registerLocalOperationTools } from "./operation-tools.js";
 import {
   attempt,
@@ -506,9 +507,17 @@ async function resolveDocumentClaim(
   };
 }
 
-type ServerSelection =
+export type ServerSelection =
   | ViewWorkspace
   | { catalog: ViewWorkspaceCatalog; bundleless: BundlelessViewHost };
+/**
+ * What a server serves: a catalog or one fixed bundle, opened once per connection after
+ * `initialize`, with that connection's agent as the producer of the writes it makes for the person.
+ */
+export interface ServerSource {
+  readonly catalog: boolean;
+  open(producer: string): Promise<ServerSelection>;
+}
 type LaunchHost = ViewWorkspace | BundlelessViewHost;
 const MAX_ROUTED_LAUNCHES = 256;
 function isWorkspace(host: LaunchHost): host is ViewWorkspace {
@@ -516,16 +525,51 @@ function isWorkspace(host: LaunchHost): host is ViewWorkspace {
 }
 
 export function createMcpAppServer(
-  selection: ServerSelection,
+  source: ServerSource,
   operationTools: readonly LocalOperationTool[],
   pendingDocuments: DocumentClaims = new PendingClaimRegistry<DocumentPresentationPayload>(),
   registeredViews?: ClaimStore<RegisteredViewHandoff>,
 ): McpServer {
-  const catalog = "catalog" in selection ? selection.catalog : undefined;
-  const fixed = "catalog" in selection ? undefined : selection;
   const routes = new Map<string, LaunchHost>();
+  // One selection per connection: this server answers one client, and the producer is that
+  // client's. A failed open is not kept, so the next call tries again.
+  let opened: Promise<ServerSelection> | undefined;
+  function session(): Promise<ServerSelection> {
+    opened ??= source
+      .open(agentProducer(server.server.getClientVersion()))
+      .catch((error: unknown) => {
+        opened = undefined;
+        throw error;
+      });
+    return opened;
+  }
+  async function fixedWorkspace(): Promise<ViewWorkspace | undefined> {
+    if (source.catalog) return undefined;
+    const selection = await session();
+    if ("catalog" in selection)
+      throw new Error("The workspace source answered a catalog for a fixed bundle.");
+    return selection;
+  }
+  async function catalogSession() {
+    const selection = await session();
+    if (!("catalog" in selection))
+      throw new Error("The workspace source answered a bundle for a catalog.");
+    return selection;
+  }
+  const catalog: ViewWorkspaceCatalog | undefined = source.catalog
+    ? {
+        list: async () => (await catalogSession()).catalog.list(),
+        reachable: async () => (await catalogSession()).catalog.reachable(),
+        open: async (selector) => (await catalogSession()).catalog.open(selector),
+        listOperations: async (selector) =>
+          (await catalogSession()).catalog.listOperations(selector),
+        runOperation: async (selector, operationId, input) =>
+          (await catalogSession()).catalog.runOperation(selector, operationId, input),
+      }
+    : undefined;
 
   async function select(selector?: unknown): Promise<ViewWorkspace> {
+    const fixed = await fixedWorkspace();
     if (fixed) return fixed;
     if (!catalog || typeof selector !== "string")
       throw new Refused("USAGE", "A workspace selector is required.");
@@ -556,8 +600,8 @@ export function createMcpAppServer(
     }
     return activePayload(view);
   }
-  function owner(launchId: string): LaunchHost {
-    const host = fixed ?? routes.get(launchId);
+  async function owner(launchId: string): Promise<LaunchHost> {
+    const host = (await fixedWorkspace()) ?? routes.get(launchId);
     if (!host)
       throw new Refused("NOT_FOUND", "The active View is unknown or expired.");
     return host;
@@ -577,7 +621,7 @@ export function createMcpAppServer(
           selector: workspaceSelectorSchema,
           selectorJsonSchema: workspaceSelectorJsonSchema,
         }
-      : { fixed: fixed! },
+      : { fixed: async () => (await fixedWorkspace())! },
   );
   const pendingLaunches = new PendingLaunchRegistry();
   const navigations = new Map<string, Promise<ActiveViewNavigation>>();
@@ -700,11 +744,11 @@ export function createMcpAppServer(
         }
         let payload: McpViewPayload;
         if (
-          "catalog" in selection &&
+          catalog &&
           "mode" in view &&
           view.access === "none"
         ) {
-          const host = selection.bundleless;
+          const host = (await catalogSession()).bundleless;
           payload = bind(
             host,
             await host.open({
@@ -766,7 +810,7 @@ export function createMcpAppServer(
     },
     async ({ launchId }): Promise<CallToolResult> =>
       attempt(async () => {
-        const workspace = owner(launchId);
+        const workspace = await owner(launchId);
         if (!("approve" in workspace)) {
           workspace.close(launchId);
           routes.delete(launchId);
@@ -808,7 +852,7 @@ export function createMcpAppServer(
     async (input): Promise<CallToolResult> => {
       try {
         const parsed = saveTransientViewInputSchema.parse(input);
-        const workspace = owner(parsed.launchId);
+        const workspace = await owner(parsed.launchId);
         if (!("save" in workspace))
           throw new Refused(
             "USAGE",
@@ -881,7 +925,7 @@ export function createMcpAppServer(
     },
     async ({ launchId, request }): Promise<CallToolResult> =>
       attempt(async () => {
-        const workspace = owner(launchId);
+        const workspace = await owner(launchId);
         const outcome = await workspace.request(launchId, request);
         const navigation =
           outcome.openPageId === undefined || !("document" in workspace)
@@ -922,7 +966,7 @@ export function createMcpAppServer(
     },
     async ({ launchId }): Promise<CallToolResult> => {
       try {
-        const host = owner(launchId);
+        const host = await owner(launchId);
         const view = bind(host, await host.resume(launchId));
         return {
           content: [
@@ -965,7 +1009,7 @@ export function createMcpAppServer(
     },
     async ({ launchId, acknowledgeGeneration }): Promise<CallToolResult> =>
       attempt(async () => {
-        const poll = await owner(launchId).poll(
+        const poll = await (await owner(launchId)).poll(
           launchId,
           acknowledgeGeneration,
         );
@@ -996,7 +1040,7 @@ export function createMcpAppServer(
     },
     async ({ launchId }): Promise<CallToolResult> =>
       attempt(async () => {
-        (fixed ?? routes.get(launchId))?.close(launchId);
+        ((await fixedWorkspace()) ?? routes.get(launchId))?.close(launchId);
         routes.delete(launchId);
         navigations.delete(launchId);
         return {
@@ -1036,7 +1080,7 @@ export function createMcpAppServer(
     async (input): Promise<CallToolResult> =>
       attempt(async () => {
         const { launchId } = input;
-        const host = owner(launchId);
+        const host = await owner(launchId);
         const result =
           "prepare" in host
             ? await host.prepare(launchId, input.action)
@@ -1082,7 +1126,7 @@ export function createMcpAppServer(
     },
     async ({ launchId, approvalToken, decision }): Promise<CallToolResult> =>
       attempt(async () => {
-        const host = fixed ?? routes.get(launchId);
+        const host = (await fixedWorkspace()) ?? routes.get(launchId);
         const result =
           host && isWorkspace(host)
             ? await host.finish(launchId, approvalToken, decision)
@@ -1227,7 +1271,7 @@ export function createMcpAppServer(
             "NOT_FOUND",
           );
         }
-        const view = await (fixed ?? routes.get(entry.launchId))?.inspect(
+        const view = await ((await fixedWorkspace()) ?? routes.get(entry.launchId))?.inspect(
           entry.launchId,
         );
         const payload = view ? activePayload(view) : null;
@@ -1248,10 +1292,10 @@ export function createMcpAppServer(
 }
 
 export async function startMcpStdioServer(
-  workspace: ServerSelection,
+  source: ServerSource,
   operationTools: readonly LocalOperationTool[],
   documentClaims?: DocumentClaims,
   registeredViews?: ClaimStore<RegisteredViewHandoff>,
 ): Promise<void> {
-  await createMcpAppServer(workspace, operationTools, documentClaims, registeredViews).connect(new StdioServerTransport());
+  await createMcpAppServer(source, operationTools, documentClaims, registeredViews).connect(new StdioServerTransport());
 }

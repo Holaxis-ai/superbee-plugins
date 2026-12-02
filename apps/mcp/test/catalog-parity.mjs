@@ -26,6 +26,7 @@ import {
   hostedWorkspace,
   startHostedFixture,
 } from "./fixtures/catalog-host.mjs";
+import { producerJourney } from "./producer.mjs";
 
 const run = promisify(execFile);
 const [cliTgz, referenceBin] = process.argv.slice(2);
@@ -1181,7 +1182,7 @@ try {
     );
     const plugin = path.join(install, "node_modules", ".bin", "superbee-mcp");
     // The installed library's tools table: the source of every document tool the plugin offers.
-    const { localOperationTools } = await import(
+    const { localOperationTools, openViewWorkspace } = await import(
       pathToFileURL(
         createRequire(path.join(install, "package.json")).resolve(
           "@superbee/cli/view-workspace/v1",
@@ -1233,6 +1234,24 @@ try {
       actual.catalog.operations,
       expected.catalog.operations,
       "hosted operation responses",
+    );
+    const producerHome = path.join(scratch, "producer-home");
+    await mkdir(producerHome, { recursive: true });
+    const stored = await producerJourney({
+      plugin,
+      referenceBin,
+      scratch,
+      env: {
+        PATH: process.env.PATH,
+        HOME: producerHome,
+        USERPROFILE: producerHome,
+        SUPERBEE_NO_AUTOPULL: "1",
+        SUPERBEE_NO_UPDATE_CHECK: "1",
+      },
+      openViewWorkspace,
+    });
+    console.log(
+      `Agent writes recorded the person as updater and the connected agent as producer, confirmed edits the person in both, on OKF 0.2 and 0.3, in fixed and catalog mode: ${JSON.stringify(stored)}.`,
     );
     console.log(
       `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists less documents.verify.v1, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
