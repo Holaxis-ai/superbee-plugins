@@ -7,9 +7,9 @@ Install this optional MCP app (npm package `@superbee/mcp`, command `superbee-mc
 The document tools are the ones the hosted Superbee service offers, with the same names, descriptions and inputs: `read_document`, `search_documents`, `query_documents`, `create_document`, `update_document`, `replace_document`, `delete_document` and the rest. The workspace library (`@superbee/cli`) supplies the list, so a newer library adds tools without a change here. Each tool runs on the bundle's folder and answers `{ok, operationId, data}` or `{ok: false, operationId, error}`.
 
 - Each tool takes `bundleId`. In catalog mode, pass a catalog ID or label from `list_workspaces`. With a fixed folder you can leave it out.
-- Writes change the folder and are attributed to the server's `--actor`. In a hosted checkout they follow the CLI's checkout rules and reach the host at the next `superbee sync`. A write the checkout holds is refused with `invalid_input`, and nothing is written.
+- Writes change the folder. A write the agent makes is attributed to you, the server's `--actor`, and marked as produced by the agent: the name and version your AI client reports, such as `claude-ai/0.1.0`, or `unnamed-agent/unknown` if it reports none. A recipe install or evolution records you and the recipe, not the agent. An edit you confirm in a View is yours alone; only a client that displays MCP Apps Views can ask you to confirm one. The app does not offer `verify_document`, because a verification is your own act; use `superbee doc verify`. In a hosted checkout they follow the CLI's checkout rules and reach the host at the next `superbee sync`. A write the checkout holds is refused with `invalid_input`, and nothing is written.
 - In catalog mode, `list_operations` and `run_operation` run reads by operation ID on any workspace. They never run a write.
-- The View tools (`show_document`, `list_views`, `show_view` and the rest) still take `workspace`.
+- The View tools (`show_document`, `show_view` and the rest) still take `workspace`.
 
 Version `0.1.0-pre.1` changed `search_documents`. It takes `bundleId` instead of `workspace` and answers with the envelope above.
 
@@ -32,7 +32,7 @@ The offline download contains the plugin and its compatible workspace library. T
 ## Claude Desktop on macOS
 
 1. Open `superbee-experimental.mcpb` from the release in Claude Desktop. Review the unsigned extension and install it if your Desktop policy allows it.
-2. Choose the folder containing your Superbee bundle, or enable **Use the workspace catalog** to choose a workspace per tool call. Enter the actor to record as the author of confirmed edits and of every write the agent makes, such as `human:editor`.
+2. Choose the folder containing your Superbee bundle, or enable **Use the workspace catalog** to choose a workspace per tool call. Enter your own identity as the actor, such as `human:editor`. Writes the agent makes are attributed to you and marked as produced by the agent, except recipe installs and evolutions, which record you and the recipe. Edits you confirm in a View are yours.
 3. Click **Save**. In **Settings → Extensions → Superbee (experimental)**, switch **Disabled** to **Enabled**. Start a new chat and follow [Verify in your client](#verify-in-your-client). To remove it, open **Settings → Extensions**, remove **Superbee (experimental)**, and start a new chat.
 
 The macOS CI check extracts the finished extension archive and starts separate servers for the tool call and the reader. It verifies the original revision after a document edit, concurrent redemption, and refusal from a different actor, workspace or installation. It also fills one workspace’s receipt allowance while a reader in another workspace is waiting. The signed-in macOS test used the source-built extension from [revision `930e576`](https://github.com/Holaxis-ai/superbee-plugins/commit/930e576b884a819a22be9d2a4f2e4fb90475bbf2). Its unpacked files match the [download for revision `ebf1dcc`](https://github.com/Holaxis-ai/superbee-plugins/actions/runs/45241812570/artifacts/14851393409). In standard Claude Chat with a fixed local bundle, the reader displayed the document body and the registered read-only View displayed its content after approval. Uninstalling that extension left the existing Superbee server running.
@@ -97,7 +97,7 @@ mcp="$prefix/node_modules/.bin/superbee-mcp"
 
 Installing the files and registering a server with a client are separate steps. If you already have a Superbee MCP entry, follow [Move from an existing `superbee mcp` entry](#move-from-an-existing-superbee-mcp-entry) before registering the preview.
 
-Choose the host ID from the table above, your actor, and **one** workspace mode. For example, register a single folder in Codex like this. Substitute the actual path and the identity that should appear on confirmed edits.
+Choose the host ID from the table above, your actor, and **one** workspace mode. For example, register a single folder in Codex like this. Substitute the actual path and your own identity: writes the agent makes are attributed to you and marked as produced by the agent, except recipe installs and evolutions, which record you and the recipe. Edits you confirm in a View are yours.
 
 ```sh
 host=codex

@@ -17,8 +17,11 @@ async function main() {
     throw new Error("Enter a Superbee actor and select the workspace mode.");
   if (catalog === "true") {
     await startMcpStdioServer({
-      catalog: createViewWorkspaceCatalog({ actor }),
-      bundleless: createBundlelessViewHost(),
+      catalog: true,
+      open: async (producer) => ({
+        catalog: createViewWorkspaceCatalog({ actor, producer }),
+        bundleless: createBundlelessViewHost(),
+      }),
     },
     localOperationTools(),
     await desktopClaims(null, actor, "document", parseDocumentPresentationPayload),
@@ -30,9 +33,13 @@ async function main() {
       "Select a Superbee bundle directory and enter an actor in the extension settings.",
     );
   const registeredViews = await desktopClaims(directory, actor, "registered-view", parseRegisteredViewHandoff);
-  const workspace = await openViewWorkspace("directory", directory, { actor });
+  // Checked once with the person alone; each connection opens it again with its agent as producer.
+  await openViewWorkspace("directory", directory, { actor });
   await startMcpStdioServer(
-    workspace,
+    {
+      catalog: false,
+      open: (producer) => openViewWorkspace("directory", directory, { actor, producer }),
+    },
     localOperationTools(),
     await desktopClaims(directory, actor, "document", parseDocumentPresentationPayload),
     registeredViews,

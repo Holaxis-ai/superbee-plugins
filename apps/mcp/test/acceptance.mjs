@@ -1,5 +1,6 @@
 // Run from apps/mcp after building. The client communicates with the installed binary over stdio.
 import { registrationAcceptance } from "./registration.mjs";
+import { appShellClient } from "./producer.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -35,7 +36,7 @@ const home = path.join(scratch, "home");
 const docId = "tasks/one";
 const viewId = "views-registry/editor";
 const target = path.join(bundle, docId + ".md");
-const client = new Client({ name: "fixture-mcp-host", version: "1" });
+const client = new Client({ name: "fixture-mcp-host", version: "1" }, appShellClient);
 const tool = async (name, args) => {
   const reply = await client.callTool({ name, arguments: args });
   assert.ok(!reply.isError, JSON.stringify(reply.content));
@@ -55,7 +56,6 @@ const OWN_TOOLS = [
   "close_durable_view",
   "durable_view_bridge",
   "finish_view_action",
-  "list_views",
   "poll_durable_view",
   "prepare_view_action",
   "resolve_document",
@@ -259,8 +259,8 @@ try {
   const original = await document();
   assert.match(original.html, /<strong>formatted<\/strong>/);
   assert.ok(
-    (await tool("list_views", {})).structuredContent.views.some(
-      (view) => view.id === viewId,
+    (await tool("list_views", {})).structuredContent.data.views.some(
+      (view) => view.registryId === viewId,
     ),
   );
   const searched = (await tool("search_documents", { query: "formatted" }))
@@ -354,7 +354,7 @@ try {
       },
     },
   );
-  const named = new Client({ name: "catalog-host", version: "1" });
+  const named = new Client({ name: "catalog-host", version: "1" }, appShellClient);
   try {
     await named.connect(
       new StdioClientTransport({
