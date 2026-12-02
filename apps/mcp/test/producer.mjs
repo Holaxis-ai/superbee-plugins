@@ -6,10 +6,16 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { EXTENSION_ID, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 
 const person = "human:pat";
 const docId = "items/shared";
 const viewId = "views-registry/editor";
+// What a host that renders MCP Apps declares at initialize; the View shell runs in such a host.
+export const appShellClient = {
+  capabilities: { extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } } },
+};
+const shellTools = ["authorize_durable_view", "prepare_view_action", "finish_view_action"];
 
 async function bundle(folder, okf) {
   const files = {
@@ -41,8 +47,8 @@ async function recorded(folder, id) {
   };
 }
 
-async function connect(plugin, args, env, clientInfo, cwd) {
-  const client = new Client(clientInfo);
+async function connect(plugin, args, env, clientInfo, cwd, options = appShellClient) {
+  const client = new Client(clientInfo, options);
   await client.connect(
     new StdioClientTransport({ command: plugin, args, cwd, env, stderr: "inherit" }),
   );
@@ -228,6 +234,37 @@ export async function producerJourney({ plugin, referenceBin, scratch, env, open
       openViewWorkspace("directory", folder, { actor: person, producer }),
       producer + " is refused at open",
     );
+  assert.equal(await readFile(path.join(folder, docId + ".md"), "utf8"), before);
+
+  // A client with no MCP Apps shell has no person to confirm: the shell tools are not listed to it
+  // and refuse if called, so the agent cannot confirm its own edit. A shell host has them, and
+  // `confirmedEdit` above uses them through one.
+  for (const options of [{}, appShellClient]) {
+    const shell = options === appShellClient;
+    const { client } = await connect(
+      plugin,
+      ["--dir", folder, "--actor", person],
+      env,
+      { name: "plain-agent", version: "1" },
+      root,
+      options,
+    );
+    try {
+      const listed = (await client.listTools()).tools.map((t) => t.name);
+      const { launchId } = (await client.callTool({ name: "show_view", arguments: { viewId } }))
+        .structuredContent.launch;
+      for (const name of shellTools) {
+        assert.equal(listed.includes(name), shell, name + " listed only to a shell host");
+        if (!shell)
+          await assert.rejects(
+            client.callTool({ name, arguments: { launchId } }),
+            new RegExp(name + " disabled"),
+          );
+      }
+    } finally {
+      await client.close();
+    }
+  }
   assert.equal(await readFile(path.join(folder, docId + ".md"), "utf8"), before);
 
   // Two connections at once, each with its own client: each write records its own agent.

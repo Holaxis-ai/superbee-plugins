@@ -17,13 +17,14 @@ import path from "node:path";
 import { getMcpConfigForManifest, unpackExtension } from "@anthropic-ai/mcpb";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { appShellClient } from "./producer.mjs";
 
 const artifact = process.argv[2] ?? "out/superbee-experimental.mcpb";
 const scratch = await mkdtemp(path.join(tmpdir(), "superbee-desktop-"));
 const extensionPath = path.join(scratch, "Installed Extensions", "Superbee");
 const workspace = path.join(scratch, "One & Two");
 const home = path.join(scratch, "user");
-const client = new Client({ name: "desktop-bundle-test", version: "1" });
+const client = new Client({ name: "desktop-bundle-test", version: "1" }, appShellClient);
 const document =
   "---\ntype: Task\ntitle: Desktop sample\n---\nVisible in **Superbee**.\n";
 try {
@@ -123,7 +124,7 @@ try {
   const changed = document.replace("Visible in **Superbee**.", "Edited after the receipt.");
   await writeFile(path.join(workspace, "tasks/sample.md"), changed);
   async function withReader(installation, folder, actor, run) {
-    const reader = new Client({ name: "desktop-reader-test", version: "1" });
+    const reader = new Client({ name: "desktop-reader-test", version: "1" }, appShellClient);
     try {
       await reader.connect(new StdioClientTransport({
         command: process.execPath,
@@ -176,11 +177,11 @@ try {
     actor: "human:desktop-test",
     catalog: true,
   });
-  const catalogClient = new Client({
-    name: "desktop-catalog-test",
-    version: "1",
-  });
-  const catalogPanel = new Client({ name: "desktop-catalog-panel-test", version: "1" });
+  const catalogClient = new Client(
+    { name: "desktop-catalog-test", version: "1" },
+    appShellClient,
+  );
+  const catalogPanel = new Client({ name: "desktop-catalog-panel-test", version: "1" }, appShellClient);
   const openCatalog = target => target.connect(new StdioClientTransport({
     ...catalogConfig,
     cwd: extensionPath,

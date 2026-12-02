@@ -26,7 +26,7 @@ import {
   hostedWorkspace,
   startHostedFixture,
 } from "./fixtures/catalog-host.mjs";
-import { producerJourney } from "./producer.mjs";
+import { appShellClient, producerJourney } from "./producer.mjs";
 
 const run = promisify(execFile);
 const [cliTgz, referenceBin] = process.argv.slice(2);
@@ -171,7 +171,7 @@ function operationToolContract(row, mode) {
 }
 
 async function withClient(command, args, env, exercise, plugin = false) {
-  const client = new Client({ name: "parity-fixture", version: "1" });
+  const client = new Client({ name: "parity-fixture", version: "1" }, appShellClient);
   try {
     await client.connect(
       new StdioClientTransport({

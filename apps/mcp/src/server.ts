@@ -7,6 +7,7 @@ import type {
   ViewWorkspace,
 } from "@superbee/cli/view-workspace/v1";
 import {
+  getUiCapability,
   registerAppResource,
   registerAppTool,
   RESOURCE_MIME_TYPE,
@@ -34,7 +35,7 @@ import {
   PendingClaimRegistry,
   PendingLaunchRegistry,
 } from "./pending-launches.js";
-import { McpServer } from "@modelcontextprotocol/server";
+import { McpServer, type RegisteredTool } from "@modelcontextprotocol/server";
 import type { RegisteredViewHandoff } from "./registered-view-receipt.js";
 import {
   registerCatalogTools,
@@ -611,6 +612,26 @@ export function createMcpAppServer(
     name: "Superbee Conversational Views",
     version: "0.1.0-pre.1",
   });
+  // A person approves a View or confirms an edit in the MCP Apps shell. A client that did not
+  // declare the MCP Apps UI extension at initialize has no shell, so its caller is the agent:
+  // the tools that stand for that person are not listed to it and refuse if called.
+  const hasAppShell = () =>
+    getUiCapability(server.server.getClientCapabilities()) !== undefined;
+  const shellTools: RegisteredTool[] = [];
+  const shellOnly = (tool: RegisteredTool) => {
+    tool.disable();
+    shellTools.push(tool);
+  };
+  const requireAppShell = () => {
+    if (!hasAppShell())
+      throw new Refused(
+        "USAGE",
+        "Only the person, in the MCP Apps View, can approve a View or confirm an edit.",
+      );
+  };
+  server.server.oninitialized = () => {
+    if (hasAppShell()) for (const tool of shellTools) tool.enable();
+  };
   if (catalog) registerCatalogTools(server, catalog);
   registerLocalOperationTools(
     server,
@@ -792,7 +813,7 @@ export function createMcpAppServer(
     },
   );
 
-  registerAppTool(
+  shellOnly(registerAppTool(
     server,
     AUTHORIZE_DURABLE_VIEW_TOOL_NAME,
     {
@@ -810,6 +831,7 @@ export function createMcpAppServer(
     },
     async ({ launchId }): Promise<CallToolResult> =>
       attempt(async () => {
+        requireAppShell();
         const workspace = await owner(launchId);
         if (!("approve" in workspace)) {
           workspace.close(launchId);
@@ -830,7 +852,7 @@ export function createMcpAppServer(
           structuredContent: { view },
         };
       }),
-  );
+  ));
 
   registerAppTool(
     server,
@@ -1055,7 +1077,7 @@ export function createMcpAppServer(
       }),
   );
 
-  registerAppTool(
+  shellOnly(registerAppTool(
     server,
     PREPARE_VIEW_ACTION_TOOL_NAME,
     {
@@ -1079,6 +1101,7 @@ export function createMcpAppServer(
     },
     async (input): Promise<CallToolResult> =>
       attempt(async () => {
+        requireAppShell();
         const { launchId } = input;
         const host = await owner(launchId);
         const result =
@@ -1102,9 +1125,9 @@ export function createMcpAppServer(
           structuredContent: { result },
         };
       }),
-  );
+  ));
 
-  registerAppTool(
+  shellOnly(registerAppTool(
     server,
     FINISH_VIEW_ACTION_TOOL_NAME,
     {
@@ -1126,6 +1149,7 @@ export function createMcpAppServer(
     },
     async ({ launchId, approvalToken, decision }): Promise<CallToolResult> =>
       attempt(async () => {
+        requireAppShell();
         const host = (await fixedWorkspace()) ?? routes.get(launchId);
         const result =
           host && isWorkspace(host)
@@ -1148,7 +1172,7 @@ export function createMcpAppServer(
           structuredContent: { result },
         };
       }),
-  );
+  ));
 
   registerAppResource(
     server,
