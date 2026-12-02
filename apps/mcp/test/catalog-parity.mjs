@@ -1196,7 +1196,7 @@ try {
       "the library lists documents.verify.v1",
     );
     const rows = libraryRows.filter((row) => row.operationId !== VERIFY);
-    assert.equal(rows.length, 20, "operation tools the app offers");
+    assert.equal(rows.length, 23, "operation tools the app offers");
     const actual = await exercise(
       plugin,
       [],
