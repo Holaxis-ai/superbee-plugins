@@ -2,8 +2,8 @@
   "manifest_version": "0.3",
   "name": "superbee-desktop-preview",
   "display_name": "Superbee (experimental)",
-  "version": "0.1.0-experimental.5",
-  "description": "Open documents and interactive Views in a selected bundle or choose a workspace from your Superbee catalog. Confirm edits before they are written.",
+  "version": "0.1.0-pre.1",
+  "description": "Read, search and edit documents and open interactive Views in a selected bundle, or choose a workspace from your Superbee catalog. Views ask you to confirm each edit.",
   "author": {
     "name": "Holaxis"
   },

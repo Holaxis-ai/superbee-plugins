@@ -10,7 +10,7 @@ const [prefix, codexScript, superbeeScript] = process.argv.slice(2);
 assert.ok(prefix, "Pass the prefix containing the installed offline pair.");
 const bin = path.resolve(
   prefix,
-  "node_modules/@superbee/experimental-mcp/dist/superbee-mcp.mjs",
+  "node_modules/@superbee/mcp/dist/superbee-mcp.mjs",
 );
 const scratch = await mkdtemp(path.join(tmpdir(), "Superbee Codex proof "));
 const bundle = path.join(scratch, "Orchard bundle");

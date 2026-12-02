@@ -1,6 +1,17 @@
 # Use Superbee in your AI client
 
-Install this optional, experimental MCP app to open a Superbee document in chat, run an interactive View, or confirm a proposed field edit. You can use a local bundle folder or choose a workspace from your Superbee catalog. The normal Superbee browser UI and CLI work independently.
+Install this optional MCP app (npm package `@superbee/mcp`, command `superbee-mcp`) to read, search and edit Superbee documents from your AI client, open a document in chat, run an interactive View, or confirm a proposed field edit. You can use a local bundle folder or choose a workspace from your Superbee catalog. The normal Superbee browser UI and CLI work independently.
+
+## Tools
+
+The document tools are the ones the hosted Superbee service offers, with the same names, descriptions and inputs: `read_document`, `search_documents`, `query_documents`, `create_document`, `update_document`, `replace_document`, `delete_document` and the rest. The workspace library (`@superbee/cli`) supplies the list, so a newer library adds tools without a change here. Each tool runs on the bundle's folder and answers `{ok, operationId, data}` or `{ok: false, operationId, error}`.
+
+- Each tool takes `bundleId`. In catalog mode, pass a catalog ID or label from `list_workspaces`. With a fixed folder you can leave it out.
+- Writes change the folder and are attributed to the server's `--actor`. In a hosted checkout they follow the CLI's checkout rules and reach the host at the next `superbee sync`. A write the checkout holds is refused with `invalid_input`, and nothing is written.
+- In catalog mode, `list_operations` and `run_operation` run reads by operation ID on any workspace. They never run a write.
+- The View tools (`show_document`, `list_views`, `show_view` and the rest) still take `workspace`.
+
+Version `0.1.0-pre.1` changed `search_documents`. It takes `bundleId` instead of `workspace` and answers with the envelope above.
 
 | Client | Installation | Platform |
 | --- | --- | --- |
@@ -21,7 +32,7 @@ The offline download contains the plugin and its compatible workspace library. T
 ## Claude Desktop on macOS
 
 1. Open `superbee-experimental.mcpb` from the release in Claude Desktop. Review the unsigned extension and install it if your Desktop policy allows it.
-2. Choose the folder containing your Superbee bundle, or enable **Use the workspace catalog** to choose a workspace per tool call. Enter the actor to record for confirmed edits, such as `human:editor`.
+2. Choose the folder containing your Superbee bundle, or enable **Use the workspace catalog** to choose a workspace per tool call. Enter the actor to record as the author of confirmed edits and of every write the agent makes, such as `human:editor`.
 3. Click **Save**. In **Settings → Extensions → Superbee (experimental)**, switch **Disabled** to **Enabled**. Start a new chat and follow [Verify in your client](#verify-in-your-client). To remove it, open **Settings → Extensions**, remove **Superbee (experimental)**, and start a new chat.
 
 The macOS CI check extracts the finished extension archive and starts separate servers for the tool call and the reader. It verifies the original revision after a document edit, concurrent redemption, and refusal from a different actor, workspace or installation. It also fills one workspace’s receipt allowance while a reader in another workspace is waiting. The signed-in macOS test used the source-built extension from [revision `930e576`](https://github.com/Holaxis-ai/superbee-plugins/commit/930e576b884a819a22be9d2a4f2e4fb90475bbf2). Its unpacked files match the [download for revision `ebf1dcc`](https://github.com/Holaxis-ai/superbee-plugins/actions/runs/45241812570/artifacts/14851393409). In standard Claude Chat with a fixed local bundle, the reader displayed the document body and the registered read-only View displayed its content after approval. Uninstalling that extension left the existing Superbee server running.
@@ -44,7 +55,7 @@ $archives = foreach ($line in Get-Content -LiteralPath SHA256SUMS -ErrorAction S
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file -ErrorAction Stop).Hash -ne $hash) {
         throw "Checksum differs for $file"
     }
-    if ($file -match '^superbee-(cli|experimental-mcp)-[a-z0-9.-]+\.tgz$') {
+    if ($file -match '^superbee-(cli|mcp)-[a-z0-9.-]+\.tgz$') {
         (Get-Item -LiteralPath $file -ErrorAction Stop).FullName
     }
 }
@@ -77,9 +88,9 @@ shasum -a 256 -c SHA256SUMS
 On Linux you can also use `sha256sum -c SHA256SUMS`. After all checks pass, install the two files in a dedicated location. Keep this prefix and its Node installation available to your client.
 
 ```sh
-prefix="$HOME/.local/share/superbee-experimental-mcp"
+prefix="$HOME/.local/share/superbee-mcp"
 npm install --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund \
-  "$PWD"/superbee-cli-*.tgz "$PWD"/superbee-experimental-mcp-*.tgz
+  "$PWD"/superbee-cli-*.tgz "$PWD"/superbee-mcp-*.tgz
 mcp="$prefix/node_modules/.bin/superbee-mcp"
 "$mcp" --help
 ```
@@ -96,7 +107,7 @@ actor=human:editor
 ```
 
 - For a single registered workspace, replace `--dir /absolute/path/to/bundle` with `--workspace planning`, using its exact catalog label or ID.
-- To choose from the private catalog in chat, omit both selectors. Use `list_workspaces` to select the workspace for subsequent tool calls. A hosted checkout can list and run the reads offered by its host. A temporary View with explicit `access: none` can run without a workspace.
+- To choose from the private catalog in chat, omit both selectors. Use `list_workspaces` to select the workspace for subsequent tool calls. `list_operations` and `run_operation` run reads by ID: on the folder of a local or Git workspace, or on the host of a hosted checkout. A temporary View with explicit `access: none` can run without a workspace.
 - Registration uses the user-level name `superbee-experimental`. Repeating the same command is safe. For a different workspace or actor, uninstall the existing experimental registration before installing again. Customized same-name entries require manual review.
 - OpenCode accepts v1 and v2 JSON/JSONC configurations. If both standard files exist, select the intended one with an absolute `OPENCODE_CONFIG`. Manage inline OpenCode configurations in the client.
 
@@ -118,7 +129,7 @@ Interactive clients can open a registered View with `show_view`. The View screen
 
 ## Roll back
 
-For a registration created with the command, run these from the installation shell. In a new shell, set `mcp="$HOME/.local/share/superbee-experimental-mcp/node_modules/.bin/superbee-mcp"` and `host` to the client you registered.
+For a registration created with the command, run these from the installation shell. In a new shell, set `mcp="$HOME/.local/share/superbee-mcp/node_modules/.bin/superbee-mcp"` and `host` to the client you registered.
 
 ```sh
 "$mcp" uninstall --host "$host"

@@ -392,7 +392,7 @@ export async function configure(
   }
   if (
     !executable.endsWith(
-      path.join(path.sep, "node_modules/@superbee/experimental-mcp/dist/superbee-mcp.mjs"),
+      path.join(path.sep, "node_modules/@superbee/mcp/dist/superbee-mcp.mjs"),
     ) ||
     executable.split(path.sep).includes("_npx")
   )

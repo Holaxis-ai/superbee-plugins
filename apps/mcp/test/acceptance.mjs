@@ -13,6 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -47,6 +49,98 @@ async function document() {
   )[1];
   return (await tool("resolve_document", { claim })).structuredContent.document;
 }
+/** The app's own tools beside the document tools of a fixed-folder server. */
+const OWN_TOOLS = [
+  "authorize_durable_view",
+  "close_durable_view",
+  "durable_view_bridge",
+  "finish_view_action",
+  "list_views",
+  "poll_durable_view",
+  "prepare_view_action",
+  "resolve_document",
+  "resolve_launch",
+  "resume_durable_view",
+  "save_transient_view",
+  "show_document",
+  "show_view",
+];
+
+/** Every row is one tool with the row's name, title, description, input and derived hints. */
+async function operationTools({ tools, rows }) {
+  assert.ok(rows.length > 0);
+  assert.deepEqual(
+    tools.map((t) => t.name).sort(),
+    [...OWN_TOOLS, ...rows.map((row) => row.toolName)].sort(),
+  );
+  for (const row of rows) {
+    const t = tools.find((candidate) => candidate.name === row.toolName);
+    assert.equal(t.title, row.title, row.toolName);
+    assert.equal(t.description, row.description, row.toolName);
+    assert.deepEqual(
+      t.annotations,
+      row.writes
+        ? {
+            readOnlyHint: false,
+            destructiveHint: row.annotations.destructiveHint,
+            idempotentHint: row.annotations.idempotentHint,
+            openWorldHint: false,
+          }
+        : {
+            readOnlyHint: true,
+            destructiveHint: false,
+            idempotentHint: true,
+            openWorldHint: false,
+          },
+      row.toolName,
+    );
+    const { bundleId, ...properties } = t.inputSchema.properties;
+    assert.equal(bundleId.type, "string", row.toolName);
+    assert.deepEqual(properties, row.inputJsonSchema.properties ?? {});
+    assert.deepEqual(t.inputSchema.required, row.inputJsonSchema.required);
+    assert.equal(t.inputSchema.additionalProperties, false, row.toolName);
+  }
+}
+
+/** One read and one write through the typed tools, on the folder this server was started on. */
+async function readAndWrite({ call, tool }) {
+  const read = (await tool("read_document", { documentId: docId }))
+    .structuredContent;
+  assert.equal(read.ok, true);
+  assert.equal(read.operationId, "documents.read.v1");
+  assert.equal(read.data.document.frontmatter.type, "Task");
+  const created = (
+    await tool("create_document", {
+      documentId: "tasks/two",
+      expectAbsent: true,
+      frontmatter: { type: "Task", title: "Two", status: "todo" },
+      body: "Written through MCP.\n",
+    })
+  ).structuredContent;
+  assert.equal(created.ok, true, JSON.stringify(created));
+  assert.match(
+    await readFile(path.join(bundle, "tasks/two.md"), "utf8"),
+    /^title: Two$/m,
+  );
+  const again = (
+    await tool("read_document", { documentId: "tasks/two", bundleId: "bundle" })
+  ).structuredContent;
+  assert.equal(again.data.document.body, "Written through MCP.\n");
+  // The operation words its own refusal; the answer is the envelope, marked as an error.
+  const missing = await call("read_document", { documentId: "tasks/none" });
+  assert.equal(missing.isError, true);
+  assert.equal(missing.structuredContent.error.code, "document_not_found");
+  assert.deepEqual(JSON.parse(missing.content[0].text), missing.structuredContent);
+  const other = await call("read_document", {
+    documentId: docId,
+    bundleId: "another",
+  });
+  assert.equal(other.isError, true);
+  assert.equal(other.structuredContent.error.code, "invalid_input");
+  const invalid = await call("search_documents", { query: "task", limit: 51 });
+  assert.equal(invalid.structuredContent.error.code, "invalid_input");
+}
+
 try {
   for (const dir of [
     install,
@@ -126,6 +220,15 @@ try {
     }),
   );
   const tools = (await client.listTools()).tools;
+  // The installed library's tools table is the source of every document tool's contract.
+  const library = await import(
+    pathToFileURL(
+      createRequire(path.join(install, "package.json")).resolve(
+        "@superbee/cli/view-workspace/v1",
+      ),
+    ).href
+  );
+  await operationTools({ tools, rows: library.localOperationTools() });
   const resources = new Map();
   for (const r of (await client.listResources()).resources) {
     const { text } = (await client.readResource({ uri: r.uri })).contents[0];
@@ -143,6 +246,10 @@ try {
       "app",
     ]);
   }
+  await readAndWrite({
+    tool,
+    call: (name, args) => client.callTool({ name, arguments: args }),
+  });
   const original = await document();
   assert.match(original.html, /<strong>formatted<\/strong>/);
   assert.ok(
@@ -150,12 +257,12 @@ try {
       (view) => view.id === viewId,
     ),
   );
-  assert.match(
-    JSON.stringify(
-      (await tool("search_documents", { query: "formatted" }))
-        .structuredContent,
-    ),
-    /tasks\/one/,
+  const searched = (await tool("search_documents", { query: "formatted" }))
+    .structuredContent;
+  assert.equal(searched.ok, true);
+  assert.deepEqual(
+    searched.data.hits.map((hit) => hit.id),
+    [docId],
   );
   const registered = (await tool("show_view", { viewId })).structuredContent;
   const launchId = registered.launch.launchId;
@@ -280,7 +387,7 @@ try {
     });
   }
   console.log(
-    "Passed packed plugin installation, both resources, document, search, registered and temporary Views, confirmed edits, stale refusal and close.",
+    "Passed packed plugin installation, both resources, the operation tools table, a typed read and write, document, search, registered and temporary Views, confirmed edits, stale refusal and close.",
   );
 } finally {
   try {

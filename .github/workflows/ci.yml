@@ -97,7 +97,7 @@ jobs:
         run: |
           npx --no-install playwright install --with-deps chromium
           pair="$RUNNER_TEMP/superbee-mcp-offline-preview"
-          node test/acceptance.mjs "$pair"/superbee-cli-*.tgz --plugin "$pair"/superbee-experimental-mcp-*.tgz --browser
+          node test/acceptance.mjs "$pair"/superbee-cli-*.tgz --plugin "$pair"/superbee-mcp-*.tgz --browser
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: superbee-mcp-offline-preview
@@ -143,7 +143,7 @@ jobs:
           shasum -a 256 -c SHA256SUMS
           prefix="$RUNNER_TEMP/installed-preview"
           npm install --prefix "$prefix" --offline --cache "$RUNNER_TEMP/empty-preview-cache" --ignore-scripts --no-audit --no-fund \
-            "$PWD"/superbee-cli-*.tgz "$PWD"/superbee-experimental-mcp-*.tgz
+            "$PWD"/superbee-cli-*.tgz "$PWD"/superbee-mcp-*.tgz
           "$prefix/node_modules/.bin/superbee-mcp" --help
   windows-codex:
     needs: experimental-mcp

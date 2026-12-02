@@ -29,13 +29,13 @@ async function main() {
   }
   if (values.dir !== undefined && values.workspace !== undefined)
     throw new Error("Select exactly one workspace with --dir or --workspace.");
-  const selection = await openWorkspace(
+  const { selection, operationTools } = await openWorkspace(
     values.dir,
     values.workspace,
     values.actor,
   );
   const { startMcpStdioServer } = await import("./server.js");
-  await startMcpStdioServer(selection);
+  await startMcpStdioServer(selection, operationTools);
 }
 
 async function openWorkspace(dir?: string, workspace?: string, actor?: string) {
@@ -54,19 +54,28 @@ async function openWorkspace(dir?: string, workspace?: string, actor?: string) {
   );
   if (
     typeof provider.createViewWorkspaceCatalog !== "function" ||
-    typeof provider.createBundlelessViewHost !== "function"
+    typeof provider.createBundlelessViewHost !== "function" ||
+    typeof provider.localOperationTools !== "function"
   )
     throw new Error(
-      "Install the compatible @superbee/cli tarball with catalog and bundleless View support.",
+      "Install the compatible @superbee/cli tarball with catalog, bundleless View and operation tool support.",
     );
+  const operationTools = provider.localOperationTools();
   if (dir === undefined && workspace === undefined)
     return {
-      catalog: provider.createViewWorkspaceCatalog({ actor }),
-      bundleless: provider.createBundlelessViewHost(),
+      selection: {
+        catalog: provider.createViewWorkspaceCatalog({ actor }),
+        bundleless: provider.createBundlelessViewHost(),
+      },
+      operationTools,
     };
-  return dir !== undefined
-    ? provider.openViewWorkspace("directory", dir, { actor })
-    : provider.openViewWorkspace("catalog", workspace!, { actor });
+  return {
+    selection:
+      dir !== undefined
+        ? await provider.openViewWorkspace("directory", dir, { actor })
+        : await provider.openViewWorkspace("catalog", workspace!, { actor }),
+    operationTools,
+  };
 }
 main().catch((error) => {
   process.stderr.write(
