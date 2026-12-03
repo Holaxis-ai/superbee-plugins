@@ -43,13 +43,13 @@ async function recipe(name: string) {
 
 async function world() {
   const backend = new RecordingBackend();
-  await backend.writeReserved("", "index.md", "---\nokf_version: '0.2'\n---\n# Work Item fixture\n");
+  await backend.writeReserved("", "index.md", "---\nokf_version: '0.3'\n---\n# Work Item fixture\n");
   const bundle = { root: "memory://work-item-fixture", backend };
   await installRecipe(bundle, await recipe("source-feeds"), { now: NOW });
   await installRecipe(bundle, await recipe("work-items"), { now: NOW });
   const registry = await loadKinds(bundle);
   assert.deepEqual(registry.warnings, []);
-  const overlay: OverlayBundle = { bundle, registry, okfVersion: "0.2" };
+  const overlay: OverlayBundle = { bundle, registry, okfVersion: "0.3" };
   const parsed = parseConnectorDoc((await backend.read("connectors/github")).doc, { kinds: registry });
   assert.ok(parsed.ok, JSON.stringify(parsed));
   const connector = parsed.connector;
@@ -59,7 +59,7 @@ async function world() {
     buildCandidate: () => ({ frontmatter: structuredClone(frontmatter) as Frontmatter, body }),
   })).version;
   await put(FEED, { type: "Source Feed", title: "Synthetic widget issues", feed_kind: "connector", connector: connector.id, source: "issues", url: RESOURCE, owned_fields: owned, target_kind: "Work Item", missing_threshold: 2 });
-  const bound = bindSourceFeed(connector, (await backend.read(FEED)).doc, registry, { okfVersion: "0.2" });
+  const bound = bindSourceFeed(connector, (await backend.read(FEED)).doc, registry, { okfVersion: "0.3" });
   let acceptance: SourceOverlaySnapshot = { v: 1, entries: [] };
   const accepted = { get size() { return acceptance.entries.length; }, clear() { acceptance = { v: 1, entries: [] }; } };
   const observed = new Map<string, Record<string, unknown>>();

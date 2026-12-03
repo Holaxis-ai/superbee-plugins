@@ -57,7 +57,7 @@ test('packed GitHub factory, recipes, browser and public harness work outside ch
     const githubManifest = JSON.parse(await readFile(path.join(root,'integrations/github/package.json'),'utf8'));
     const pluginCore = githubManifest.superbeeIntegration.core;
     const coreVersion = githubManifest.peerDependencies['@superbee/core'];
-    const cliVersion = '0.4.10-pre.11';
+    const cliVersion = '0.4.10-pre.12';
     for (const name of ['core','integration-github','superbee']) {
       const target = name === 'core' ? [process.env.SUPERBEE_CORE_TARBALL ?? `@superbee/core@${coreVersion}`]
         : name === 'superbee' ? [process.env.SUPERBEE_CLI_TARBALL ?? `superbee@${cliVersion}`]
@@ -113,7 +113,7 @@ test('packed GitHub factory, recipes, browser and public harness work outside ch
     const command = args => run(process.execPath,[cli,...args]);
     const identity = JSON.parse((await command(['version','--json'])).stdout).identity;
     assert.equal(identity.package.version,cliVersion);
-    assert.equal(identity.source.commit,'953b6b5d01135d69b1d99b1abcf24d0c6437255c');
+    assert.equal(identity.source.commit,'ed5d8962fec74522f69eecd6effdaf8167ee5b5c');
     assert.equal(identity.source.dirty,false);
     assert.equal(identity.artifact.channel,'npm-package');
     const proposal = JSON.parse((await command(['source','plugin','register',installed,'--json'])).stdout);
@@ -181,7 +181,7 @@ assert.deepEqual(normalized.labels,['bug','help wanted']);
 assert.deepEqual(normalized.assignees,['github:octocat','github:zebra']);
 assert.equal(normalized.body,undefined);
 const backend = new MemoryBackend();
-await backend.writeReserved('','index.md',"---\nokf_version: '0.2'\n---\n");
+await backend.writeReserved('','index.md',"---\nokf_version: '0.3'\n---\n");
 const bundle = {root:'memory://packed-consumer',backend};
 for (const id of ['source-feeds','work-items']) {
   const files = recipeFiles(id), pristine = recipeFiles(id);
@@ -196,7 +196,7 @@ const resource = 'https://github.com/example-org/widgets';
 const feed = 'source-feeds/widgets';
 await backend.write(feed,{id:feed,body:'',frontmatter:{type:'Source Feed',title:'Packed issues',feed_kind:'connector',connector:connector.id,source:'issues',url:resource,owned_fields:Object.keys(connector.sources[0].fields),target_kind:'Work Item',missing_threshold:2}});
 const url = 'https://api.github.com/repos/example-org/widgets/issues?state=all&sort=updated&direction=asc&per_page=100';
-const bound = bindSourceFeed(connector,(await backend.read(feed)).doc,registry,{okfVersion:'0.2'});
+const bound = bindSourceFeed(connector,(await backend.read(feed)).doc,registry,{okfVersion:'0.3'});
 // Explicit offline test approval; the adapter does not inspect or approve its own policy.
 const readPolicyApproval = {contract:1,digest:inspectSourceReadPolicy(connector,bound).digest};
 async function execute(rows,headers={},status=200) {

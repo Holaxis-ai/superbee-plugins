@@ -138,7 +138,7 @@
     "./host": "./dist/host.mjs"
   },
   "peerDependencies": {
-    "@superbee/core": "0.4.10-pre.11"
+    "@superbee/core": "0.4.10-pre.12"
   },
   "peerDependenciesMeta": {
     "@superbee/core": {
