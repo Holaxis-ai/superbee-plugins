@@ -53,8 +53,11 @@ test('packed GitHub factory, recipes, browser and public harness work outside ch
   try {
     const artifacts = path.join(scratch,'artifacts'); await mkdir(artifacts);
     const packed = {};
-    const coreVersion = JSON.parse(await readFile(path.join(root,'integrations/github/package.json'),'utf8')).superbeeIntegration.core;
-    const cliVersion = '0.4.6-pre.7';
+    // The plugin compatibility value the CLI checks is not the Core package version installed beside it.
+    const githubManifest = JSON.parse(await readFile(path.join(root,'integrations/github/package.json'),'utf8'));
+    const pluginCore = githubManifest.superbeeIntegration.core;
+    const coreVersion = githubManifest.peerDependencies['@superbee/core'];
+    const cliVersion = '0.4.10-pre.11';
     for (const name of ['core','integration-github','superbee']) {
       const target = name === 'core' ? [process.env.SUPERBEE_CORE_TARBALL ?? `@superbee/core@${coreVersion}`]
         : name === 'superbee' ? [process.env.SUPERBEE_CLI_TARBALL ?? `superbee@${cliVersion}`]
@@ -86,7 +89,7 @@ test('packed GitHub factory, recipes, browser and public harness work outside ch
     const manifest = JSON.parse(await readFile(path.join(installed,'package.json'),'utf8'));
     const sourceManifest = JSON.parse(await readFile(path.join(root,'integrations/github/package.json'),'utf8'));
     assert.deepEqual(manifest,sourceManifest);
-    assert.deepEqual(manifest.superbeeIntegration,{contract:1,id:'github',core:coreVersion,profiles:[{id:'github-issues',version:2,entry:'dist/profile.mjs'}],recipes:{'source-feeds':'recipes/source-feeds','work-items':'recipes/work-items'}});
+    assert.deepEqual(manifest.superbeeIntegration,{contract:1,id:'github',core:pluginCore,profiles:[{id:'github-issues',version:2,entry:'dist/profile.mjs'}],recipes:{'source-feeds':'recipes/source-feeds','work-items':'recipes/work-items'}});
     assert.equal(manifest.dependencies,undefined);
     assert.deepEqual(manifest.peerDependenciesMeta,{'@superbee/core':{optional:true}});
     assert.match(manifest.scripts.prepublishOnly,/process\.exit\(1\)/);
@@ -110,11 +113,11 @@ test('packed GitHub factory, recipes, browser and public harness work outside ch
     const command = args => run(process.execPath,[cli,...args]);
     const identity = JSON.parse((await command(['version','--json'])).stdout).identity;
     assert.equal(identity.package.version,cliVersion);
-    assert.equal(identity.source.commit,'f98d11d4e5ecabcc0ad9f60caa509c2cd36ee30b');
+    assert.equal(identity.source.commit,'953b6b5d01135d69b1d99b1abcf24d0c6437255c');
     assert.equal(identity.source.dirty,false);
     assert.equal(identity.artifact.channel,'npm-package');
     const proposal = JSON.parse((await command(['source','plugin','register',installed,'--json'])).stdout);
-    assert.equal(proposal.core,coreVersion);
+    assert.equal(proposal.core,pluginCore);
     assert.equal(proposal.accepted,false);
     const accepted = JSON.parse((await command(['source','plugin','register',installed,'--accept',proposal.digest,'--json'])).stdout);
     assert.equal(accepted.accepted,true);
@@ -216,5 +219,6 @@ result = await execute([[{...issue,repository_url:'https://api.github.com/repos/
 assert.equal(result.runs[0].receipt.outcome,'unsupported_content');
 result = await execute([[issue]],{location:'https://api.github.com/repos/other/widgets/issues?page=2'},302);
 assert.equal(result.runs[0].receipt.outcome,'refused'); assert.equal(result.runs[0].received.length,1);
-assert.equal(SOURCE_PLUGIN_CORE_VERSION,JSON.parse(await readFile('./node_modules/@superbee/core/package.json','utf8')).version);
+// The installed Core's plugin compatibility value is the one the integration declares, not its package version.
+assert.equal(SOURCE_PLUGIN_CORE_VERSION,JSON.parse(await readFile('./node_modules/@superbee/integration-github/package.json','utf8')).superbeeIntegration.core);
 `;
