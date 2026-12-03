@@ -4,7 +4,7 @@ import test from 'node:test';
 const readJson = async file => JSON.parse(await readFile(new URL(file,import.meta.url),'utf8'));
 // The plugin compatibility value the CLI checks, and the Core package version installed as a peer.
 const PLUGIN_CORE='0.2.0-pre.60';
-const CORE_PACKAGE='0.4.10-pre.12';
+const CORE_PACKAGE='0.4.10';
 test('private integration metadata retains optional compatibility and lockfile contains only installable tools',async () => {
   const root = await readJson('../package.json');
   const pkg = await readJson('../integrations/github/package.json');

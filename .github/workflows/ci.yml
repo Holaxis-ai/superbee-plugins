@@ -29,8 +29,8 @@ jobs:
       - name: Check package verification snapshot against public producer Git objects
         run: node .package-verification-producer/packages/package-verification/export.mjs --source .package-verification-producer --target scripts/vendor/package-verification --check
       - run: npm ci
-      # Core publishes the host helper contract first. An unavailable prerelease must fail here.
-      - run: npm install --no-save --package-lock=false --ignore-scripts @superbee/core@0.4.10-pre.12
+      # Core publishes the host helper contract first. An unavailable version must fail here.
+      - run: npm install --no-save --package-lock=false --ignore-scripts @superbee/core@0.4.10
       - name: Provision native synthetic media test dependencies
         run: |
           sudo apt-get update

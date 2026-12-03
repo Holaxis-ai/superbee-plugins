@@ -57,7 +57,7 @@ test('packed GitHub factory, recipes, browser and public harness work outside ch
     const githubManifest = JSON.parse(await readFile(path.join(root,'integrations/github/package.json'),'utf8'));
     const pluginCore = githubManifest.superbeeIntegration.core;
     const coreVersion = githubManifest.peerDependencies['@superbee/core'];
-    const cliVersion = '0.4.10-pre.12';
+    const cliVersion = '0.4.10';
     for (const name of ['core','integration-github','superbee']) {
       const target = name === 'core' ? [process.env.SUPERBEE_CORE_TARBALL ?? `@superbee/core@${coreVersion}`]
         : name === 'superbee' ? [process.env.SUPERBEE_CLI_TARBALL ?? `superbee@${cliVersion}`]
@@ -113,7 +113,7 @@ test('packed GitHub factory, recipes, browser and public harness work outside ch
     const command = args => run(process.execPath,[cli,...args]);
     const identity = JSON.parse((await command(['version','--json'])).stdout).identity;
     assert.equal(identity.package.version,cliVersion);
-    assert.equal(identity.source.commit,'ed5d8962fec74522f69eecd6effdaf8167ee5b5c');
+    assert.equal(identity.source.commit,'2e24badd74af1aa7976d41cb87b7b120de235bf2');
     assert.equal(identity.source.dirty,false);
     assert.equal(identity.artifact.channel,'npm-package');
     const proposal = JSON.parse((await command(['source','plugin','register',installed,'--json'])).stdout);

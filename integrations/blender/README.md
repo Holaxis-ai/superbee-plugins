@@ -7,7 +7,7 @@ The manifest declares one self-contained entry and two finite UTF-8 Python asset
 reads metadata without importing the module or probing tools. This checkout declares plugin Core
 compatibility exactly `0.2.0-pre.60`, helper contract 1.
 
-This checkout targets the local-operation host in prerelease CLI `0.4.10-pre.12`, whose
+This checkout targets the local-operation host in CLI `0.4.10`, whose
 plugin Core compatibility is `0.2.0-pre.60`. The earlier Core34 checkout with stable CLI `0.4.3` passed installed
 GitHub/comparison consumer qualification. Those historical results do not establish this
 checkout's native Blender render or video-host qualification.
@@ -111,7 +111,7 @@ this change deletes no private dispatcher or history.
 
 ## Validation
 
-Run `npm ci`, install exact Core 0.4.10-pre.12 (or a retained local preparation archive for
+Run `npm ci`, install exact Core 0.4.10 (or a retained local preparation archive for
 maintainer checks) as documented at repository root, then `npm run build`,
 `npm run typecheck` and `npm test --workspace integrations/blender`. Set `SUPERBEE_TEST_PYTHON`
 to an isolated Python with Pillow when necessary. Native synthetic media tests require ffmpeg
