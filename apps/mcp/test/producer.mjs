@@ -117,10 +117,10 @@ function assertAgentShaped(value, label) {
 }
 
 /**
- * @param {{ plugin: string, referenceBin: string, scratch: string, env: Record<string, string>,
+ * @param {{ plugin: string, superbeeBin: string, scratch: string, env: Record<string, string>,
  *   openViewWorkspace: Function }} context
  */
-export async function producerJourney({ plugin, referenceBin, scratch, env, openViewWorkspace }) {
+export async function producerJourney({ plugin, superbeeBin, scratch, env, openViewWorkspace }) {
   const root = path.join(scratch, "producer");
   const stored = {};
 
@@ -300,7 +300,7 @@ export async function producerJourney({ plugin, referenceBin, scratch, env, open
   const home = path.join(root, "home");
   await mkdir(home, { recursive: true });
   const catalogEnv = { ...env, HOME: home, USERPROFILE: home };
-  await run(referenceBin, ["catalog", "add", "producer", "--dir", folder], catalogEnv, root);
+  await run(superbeeBin, ["catalog", "add", "producer", "--dir", folder], catalogEnv, root);
   const catalog = await connect(
     plugin,
     ["--actor", person],

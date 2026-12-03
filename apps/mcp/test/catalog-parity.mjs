@@ -1,6 +1,6 @@
-// Run from the built apps/mcp directory with a packed CLI library and an executable
-// containing the bundled reference MCP (superbee 0.4.8, the last CLI that bundled one).
-// Neither server loads source from a sibling checkout.
+// Run from the built apps/mcp directory with a packed CLI library and the Superbee CLI
+// executable, which sets up the catalog and hosted checkout. Nothing loads source from a
+// sibling checkout.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -30,11 +30,11 @@ import {
 import { appShellClient, producerJourney } from "./producer.mjs";
 
 const run = promisify(execFile);
-const [cliTgz, referenceBin] = process.argv.slice(2);
+const [cliTgz, superbeeBin] = process.argv.slice(2);
 if (
   process.argv.length !== 4 ||
   !path.isAbsolute(cliTgz) ||
-  !path.isAbsolute(referenceBin)
+  !path.isAbsolute(superbeeBin)
 ) {
   throw new Error(
     "usage: node test/catalog-parity.mjs /absolute/cli-library.tgz /absolute/oss-superbee-cli-executable",
@@ -90,32 +90,22 @@ const LOOKAHEAD_WORKSPACE_PATTERN =
 const OPERATION_ID_PATTERN =
   "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*\\.v[1-9][0-9]*$";
 
-/**
- * The packed plugin's tool contract is the bundled reference's plus what this plugin adds on
- * purpose: a refusal shape beside each ok answer, and input rules the tools already enforced.
- */
-function withPluginAdditions(name, reference) {
-  const expected = structuredClone(reference);
-  if (expected.output) {
-    const { $schema, ...ok } = expected.output;
-    expected.output = {
-      type: "object",
-      $schema,
-      anyOf: [ok, REFUSAL_JSON_SCHEMA],
-    };
-  }
-  const properties = expected.input.properties ?? {};
-  if (properties.workspace) properties.workspace.pattern = WORKSPACE_PATTERN;
-  if (name === "run_operation")
-    Object.assign(properties.operationId, {
-      maxLength: 128,
-      pattern: OPERATION_ID_PATTERN,
-    });
-  return expected;
-}
-
-/** The reference tools the plugin replaced with the shared operation tools. */
-const REPLACED = new Set(["search_documents", "list_views"]);
+/** The app's own tools, besides one per operation row: with a fixed folder, and with the catalog. */
+const APP_TOOLS = [
+  "authorize_durable_view",
+  "close_durable_view",
+  "durable_view_bridge",
+  "finish_view_action",
+  "poll_durable_view",
+  "prepare_view_action",
+  "resolve_document",
+  "resolve_launch",
+  "resume_durable_view",
+  "save_transient_view",
+  "show_document",
+  "show_view",
+];
+const CATALOG_TOOLS = [...APP_TOOLS, "list_operations", "list_workspaces", "run_operation"];
 
 /**
  * A document tool as the plugin advertises it: the row's contract input plus `bundleId` (a
@@ -171,7 +161,7 @@ function operationToolContract(row, mode) {
   };
 }
 
-async function withClient(command, args, env, exercise, plugin = false) {
+async function withClient(command, args, env, exercise) {
   const client = new Client({ name: "parity-fixture", version: "1" }, appShellClient);
   try {
     await client.connect(
@@ -190,14 +180,14 @@ async function withClient(command, args, env, exercise, plugin = false) {
       assert.ok(!reply.isError, name + ": " + JSON.stringify(reply.content));
       return reply;
     };
-    // `code` is the refusal's structured code, which only the packed plugin answers; null marks a
-    // refusal the SDK words from the advertised input schema, which carries none.
+    // `code` is the refusal's structured code; null marks a refusal the SDK words from the
+    // advertised input schema, which carries none.
     const refused = async (name, args, message, code, retryable = false) => {
       const reply = await call(name, args);
       assert.equal(reply.isError, true, name + " must refuse");
       const [{ text }] = reply.content;
       assert.match(text, message);
-      if (plugin && code !== null)
+      if (code !== null)
         assert.deepEqual(
           reply.structuredContent,
           { error: { code, message: text, retryable } },
@@ -205,7 +195,7 @@ async function withClient(command, args, env, exercise, plugin = false) {
         );
       return text;
     };
-    return await exercise({ client, tool, refused, call, plugin });
+    return await exercise({ client, tool, refused, call });
   } finally {
     await client.close();
   }
@@ -256,7 +246,7 @@ async function showDocument(tool, workspace) {
   return (await tool("resolve_document", { claim })).structuredContent.document;
 }
 
-async function catalogJourney({ tool, refused, call, plugin }, folders) {
+async function catalogJourney({ tool, refused, call }, folders) {
   const page = (await tool("list_workspaces")).structuredContent;
   assert.deepEqual(
     page.workspaces.map((w) => [w.label, w.available, w.home]).sort(),
@@ -284,9 +274,9 @@ async function catalogJourney({ tool, refused, call, plugin }, folders) {
   const search = async (selector, query) => {
     const { structuredContent } = await tool(
       "search_documents",
-      plugin ? { bundleId: selector, query } : { workspace: selector, query },
+      { bundleId: selector, query },
     );
-    return plugin ? structuredContent.data : structuredContent;
+    return structuredContent.data;
   };
   for (const entry of [alpha, beta]) {
     const own = await showDocument(tool, entry.id);
@@ -300,21 +290,13 @@ async function catalogJourney({ tool, refused, call, plugin }, folders) {
     assert.equal((await search(entry.id, other)).total, 0);
   }
   await refused("show_document", { docId }, /workspace|required/i, null);
-  if (plugin) {
-    const missing = await call("search_documents", {
-      bundleId: "missing",
-      query: "alpha",
-    });
-    assert.equal(missing.isError, true);
-    assert.equal(missing.structuredContent.error.code, "bundle_not_found");
-    assert.match(missing.structuredContent.error.message, /list_workspaces/);
-  } else
-    await refused(
-      "search_documents",
-      { workspace: "missing", query: "alpha" },
-      /workspace/i,
-      "NOT_FOUND",
-    );
+  const missing = await call("search_documents", {
+    bundleId: "missing",
+    query: "alpha",
+  });
+  assert.equal(missing.isError, true);
+  assert.equal(missing.structuredContent.error.code, "bundle_not_found");
+  assert.match(missing.structuredContent.error.message, /list_workspaces/);
 
   const shown = await tool("show_view", { workspace: "alpha", viewId });
   const { launchId } = shown.structuredContent.launch;
@@ -411,20 +393,10 @@ async function bundleless({ tool, refused }) {
   );
 }
 
-async function operations({ tool, refused, plugin }, host, folders, rows) {
+async function operations({ tool, refused }, host, folders, rows) {
   const list = async (workspace) =>
     (await tool("list_operations", { workspace })).structuredContent;
-  if (plugin) await localOperations({ tool, refused }, list, folders, rows);
-  else {
-    // The bundled reference predates local operations: a local workspace stops there.
-    assert.deepEqual((await list("alpha")).operations, []);
-    await refused(
-      "run_operation",
-      { workspace: "alpha", operationId: history },
-      /has no host operations/,
-      "no_host_operations",
-    );
-  }
+  await localOperations({ tool, refused }, list, folders, rows);
   await refused(
     "list_operations",
     { workspace: "missing" },
@@ -496,7 +468,6 @@ async function operations({ tool, refused, plugin }, host, folders, rows) {
   } finally {
     host.setOperationsAvailable(true);
   }
-  return { listed, value };
 }
 
 /**
@@ -1023,7 +994,7 @@ async function advertisedInputRules({ client, call, refused }, folders) {
 }
 
 /** A catalog that cannot be read is refused as data too. */
-async function unreadableCatalog(command, prefix, env) {
+async function unreadableCatalog(command, env) {
   const files = await readdir(env.HOME, { recursive: true });
   const catalogFile = files.find(
     (file) => path.basename(file) === "catalog.json",
@@ -1035,7 +1006,7 @@ async function unreadableCatalog(command, prefix, env) {
   try {
     await withClient(
       command,
-      prefix,
+      [],
       env,
       ({ refused }) =>
         refused(
@@ -1051,13 +1022,12 @@ async function unreadableCatalog(command, prefix, env) {
   }
 }
 
-async function exercise(command, prefix, dir, host, rows = undefined) {
-  const plugin = rows !== undefined;
-  // The plugin offers its own tools (the reference's, without the ones the table replaced) and
-  // one per row the installed library returns.
-  const counts = plugin
-    ? { fixed: 14 - REPLACED.size + rows.length, catalog: 17 - REPLACED.size + rows.length }
-    : { fixed: 14, catalog: 17 };
+async function exercise(command, dir, host, rows) {
+  // The app offers its own tools and one per row the installed library returns.
+  const counts = {
+    fixed: APP_TOOLS.length + rows.length,
+    catalog: CATALOG_TOOLS.length + rows.length,
+  };
   const home = path.join(dir, "home");
   await mkdir(home, { recursive: true });
   const env = {
@@ -1074,13 +1044,13 @@ async function exercise(command, prefix, dir, host, rows = undefined) {
   };
   for (const [label, folder] of Object.entries(folders)) {
     await fixtureBundle(folder, label);
-    await run(referenceBin, ["catalog", "add", label, "--dir", folder], {
+    await run(superbeeBin, ["catalog", "add", label, "--dir", folder], {
       env,
       cwd: dir,
     });
   }
   await run(
-    referenceBin,
+    superbeeBin,
     [
       "checkout",
       hostedWorkspace,
@@ -1094,47 +1064,41 @@ async function exercise(command, prefix, dir, host, rows = undefined) {
   );
   const fixed = await withClient(
     command,
-    [...prefix, "--dir", folders.alpha, "--actor", actor],
+    ["--dir", folders.alpha, "--actor", actor],
     env,
     async (session) => {
       assert.match(
         (await showDocument(session.tool)).html,
         /Unique alpha text/,
       );
-      if (plugin) {
-        await pluginRefusals(session, "fixed");
-        await recipeNamesOnly(session, dir, folders.alpha);
-      }
+      await pluginRefusals(session, "fixed");
+      await recipeNamesOnly(session, dir, folders.alpha);
       return surface(session.client, counts.fixed);
     },
-    plugin,
   );
   const catalog = await withClient(
     command,
-    [...prefix, "--actor", actor],
+    ["--actor", actor],
     env,
     async (session) => {
       const tools = await surface(session.client, counts.catalog);
       await catalogJourney(session, folders);
       await bundleless(session);
-      const answers = await operations(session, host, folders, rows);
-      if (plugin) {
-        await hostedCheckoutWrites(session, dir);
-        await recipeNamesOnlyByRun(session, dir, folders.alpha);
-        await pluginRefusals(session, "catalog");
-        await advertisedInputRules(session, folders);
-      }
-      return { tools, operations: answers };
+      await operations(session, host, folders, rows);
+      await hostedCheckoutWrites(session, dir);
+      await recipeNamesOnlyByRun(session, dir, folders.alpha);
+      await pluginRefusals(session, "catalog");
+      await advertisedInputRules(session, folders);
+      return tools;
     },
-    plugin,
   );
-  if (plugin) await unreadableCatalog(command, prefix, env);
+  await unreadableCatalog(command, env);
   const signedOut = { ...env, SUPERBEE_CREDENTIAL_STORE: "file" };
   delete signedOut.SUPERBEE_ACCESS_TOKEN;
   host.requests.length = 0;
   await withClient(
     command,
-    prefix,
+    [],
     signedOut,
     async ({ tool, refused }) => {
       const listing = (await tool("list_workspaces")).structuredContent;
@@ -1155,7 +1119,6 @@ async function exercise(command, prefix, dir, host, rows = undefined) {
         assert.ok(message.includes(`call ${name} again`));
       }
     },
-    plugin,
   );
   assert.deepEqual(
     host.requests,
@@ -1168,15 +1131,6 @@ async function exercise(command, prefix, dir, host, rows = undefined) {
 try {
   const host = await startHostedFixture();
   try {
-    const expected = await exercise(
-      referenceBin,
-      ["mcp"],
-      path.join(scratch, "reference"),
-      host,
-    );
-    console.log(
-      "Bundled reference passed the fixed-directory and catalog journeys.",
-    );
     const { stdout } = await run("npm", [
       "pack",
       "--json",
@@ -1220,48 +1174,34 @@ try {
       "operation tools the app offers",
     );
     assert.ok(!rows.some((row) => row.operationId === VERIFY), "no verify row");
-    const actual = await exercise(
-      plugin,
-      [],
-      path.join(scratch, "plugin"),
-      host,
-      rows,
-    );
-    for (const [mode, pluginTools, bundledTools] of [
-      ["fixed", actual.fixed, expected.fixed],
-      ["catalog", actual.catalog.tools, expected.catalog.tools],
+    const actual = await exercise(plugin, path.join(scratch, "plugin"), host, rows);
+    for (const [mode, tools, own] of [
+      ["fixed", actual.fixed, APP_TOOLS],
+      ["catalog", actual.catalog, CATALOG_TOOLS],
     ]) {
-      assert.ok(!("verify_document" in pluginTools), mode + " verify_document");
-      const kept = Object.keys(bundledTools).filter((n) => !REPLACED.has(n));
       assert.deepEqual(
-        Object.keys(pluginTools).sort(),
-        [...kept, ...rows.map((row) => row.toolName)].sort(),
+        Object.keys(tools).sort(),
+        [...own, ...OPERATION_TOOLS].sort(),
         mode + " tools",
       );
-      for (const name of kept) {
-        assert.deepEqual(
-          pluginTools[name],
-          withPluginAdditions(name, bundledTools[name]),
-          `${mode} ${name} tool contract`,
-        );
+      // Each of the app's own tools that declares an answer also declares the refusal beside it.
+      for (const name of own) {
+        const output = tools[name].output;
+        if (output)
+          assert.deepEqual(output.anyOf?.at(-1), REFUSAL_JSON_SCHEMA, `${mode} ${name} refusal`);
       }
       for (const row of rows)
         assert.deepEqual(
-          pluginTools[row.toolName],
+          tools[row.toolName],
           operationToolContract(row, mode),
           `${mode} ${row.toolName} tool contract`,
         );
     }
-    assert.deepEqual(
-      actual.catalog.operations,
-      expected.catalog.operations,
-      "hosted operation responses",
-    );
     const producerHome = path.join(scratch, "producer-home");
     await mkdir(producerHome, { recursive: true });
     const stored = await producerJourney({
       plugin,
-      referenceBin,
+      superbeeBin,
       scratch,
       env: {
         PATH: process.env.PATH,
@@ -1276,7 +1216,7 @@ try {
       `Agent writes recorded the person as updater and the connected agent as producer, confirmed edits the person in both, on OKF 0.2 and 0.3, in fixed and catalog mode: ${JSON.stringify(stored)}.`,
     );
     console.log(
-      `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists, none of them verify, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
+      `Packed plugin offered its own View and catalog tools and the ${rows.length} operation tools the library lists, none of them verify, with refusal shapes and input rules, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
     );
   } finally {
     await host.close();

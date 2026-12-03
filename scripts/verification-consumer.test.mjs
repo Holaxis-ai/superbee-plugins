@@ -22,7 +22,8 @@ test('installed Core 0.4.10-pre.11 and CLI 0.4.10-pre.11 observes a standalone p
   const command=async(args,expected=0)=>JSON.parse((await run(process.execPath,[cli,...args,'--json'],expected)).stdout);
   const identity=await command(['version']);assert.equal(identity.identity.package.version,'0.4.10-pre.11');assert.equal(identity.identity.source.commit,'953b6b5d01135d69b1d99b1abcf24d0c6437255c');assert.equal(identity.identity.source.dirty,false);assert.equal(identity.identity.artifact.channel,'npm-package');
   for(const name of ['package.json','dist/operation.mjs'])await copyFile(path.join(root,'integrations/verification',name),path.join(plugin,name));
-  // OKF 0.2: the CLI's source snapshot record overlay does not write the 0.3 bundles init now makes by default.
+  // This bundle is OKF 0.2 because the CLI's source runs and snapshots cannot yet write to OKF 0.3
+  // bundles, which init now makes by default. Return to the default edition once they support 0.3.
   const bundle=path.join(scratch,'bundle'),flags=['--dir',bundle];await command(['init','--create-only','--recipe','none','--okf-version','0.2',...flags]);
   const put=async(file,text)=>{const p=path.join(bundle,file);await mkdir(path.dirname(p),{recursive:true});await writeFile(p,text);};
   await put('conventions/run.md','---\ntype: Convention\ntitle: Synthetic verification run\ngoverns: VerificationRun\nfields:\n  required: [title]\n  optional: [verdict, observed_status, observed_input_match, observed_digest]\n---\n');
