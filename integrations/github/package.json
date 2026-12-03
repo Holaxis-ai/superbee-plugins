@@ -55,7 +55,7 @@
     "prepublishOnly": "node -e \"console.error('Integration npm publication is disabled; build and register a reviewed pinned repository folder'); process.exit(1)\""
   },
   "peerDependencies": {
-    "@superbee/core": "0.4.10-pre.11"
+    "@superbee/core": "0.4.10-pre.12"
   },
   "peerDependenciesMeta": {
     "@superbee/core": {

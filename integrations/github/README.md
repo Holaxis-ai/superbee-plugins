@@ -21,7 +21,7 @@ bind a feed, grant a credential or contact GitHub.
 
 The `superbeeIntegration` contract-1 metadata identifies the single `dist/profile.mjs` module
 and exact plugin Core compatibility value (`0.2.0-pre.60`), which is not the Core package version. It has no runtime imports, executable sidecars, install hook
-or required runtime dependencies. Core package 0.4.10-pre.11 is an optional exact peer
+or required runtime dependencies. Core package 0.4.10-pre.12 is an optional exact peer
 for public types and host composition.
 Developers and programmatic callers explicitly install that Core artifact before building or using
 the adapter; it is not a mandatory development or runtime dependency. See [PROFILE.md](PROFILE.md)
@@ -62,7 +62,7 @@ The prior reviewed Core34 checkout and stable CLI 0.4.3 passed the installed aut
 including all 16 scenarios and negative controls. The prior Core37 checkout
 [`d271adbdb4949a3fb279ec9c79edacbc3f697739`](https://github.com/Holaxis-ai/superbee-plugins/tree/d271adbdb4949a3fb279ec9c79edacbc3f697739)
 targets CLI `0.4.4-pre.2`; its public finalizers remain historical evidence in the root README.
-This checkout requires plugin Core compatibility `0.2.0-pre.60` and executable CLI `0.4.10-pre.11`, including explicit
+This checkout requires plugin Core compatibility `0.2.0-pre.60` and executable CLI `0.4.10-pre.12`, including explicit
 fixture `readPolicyApproval` projection. Local archive qualification and public-default/native CI
 qualification are distinct. No prior qualification substitutes for the current checkout and
 artifact proof.

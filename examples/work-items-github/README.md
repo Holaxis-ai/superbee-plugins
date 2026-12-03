@@ -6,7 +6,7 @@ account, fetch a repository, schedule synchronization, or grant a recipe executi
 
 With a compatible `superbee` CLI on PATH and the GitHub package explicitly registered
 (see [package usage](../../integrations/github/README.md)), install definitions from this checkout
-into a disposable OKF 0.2 bundle:
+into a disposable bundle:
 
 ```sh
 superbee init --create-only --recipe none --dir /tmp/work-items-example/.superbee

@@ -41,7 +41,7 @@ async function recipe(name: string) {
 }
 async function world(team = TEAM) {
   const backend = new RecordingBackend();
-  await backend.writeReserved("", "index.md", "---\nokf_version: '0.2'\n---\n# Linear fixture\n");
+  await backend.writeReserved("", "index.md", "---\nokf_version: '0.3'\n---\n# Linear fixture\n");
   const bundle = {root: "memory://linear-fixture", backend};
   await installRecipe(bundle, await recipe("source-feeds"), {now: NOW});
   await installRecipe(bundle, await recipe("work-items"), {now: NOW});
@@ -54,7 +54,7 @@ async function world(team = TEAM) {
   const put = async (id: string, frontmatter: Record<string, unknown>, body = "") => mutateDocument({bundle, id, mode: "create-only", registry, strict: true, actor: "human:fixture", buildCandidate: () => ({frontmatter: frontmatter as Frontmatter, body})});
   await put("connectors/linear", fixtureDeclaration.frontmatter, fixtureDeclaration.body);
   await put(FEED, {type: "Source Feed", title: "Offline Linear", feed_kind: "connector", connector: connector.id, source: "issues", url: `https://linear.app/team/${team}`, target_kind: "Work Item", owned_fields: Object.keys(connector.sources[0]!.fields), missing_threshold: 2});
-  const bound = bindSourceFeed(connector, (await backend.read(FEED)).doc, registry, {okfVersion: "0.2"});
+  const bound = bindSourceFeed(connector, (await backend.read(FEED)).doc, registry, {okfVersion: "0.3"});
   const map = (row: Record<string, any>) => mapRecord(bound.source, normalizeLinearIssue(row, bound.parameters), bound.kind);
   return {bundle, backend, registry, connector, bound, put, map};
 }
@@ -147,7 +147,7 @@ async function applyFixture(w: Awaited<ReturnType<typeof world>>, row: Record<st
   const change = changeBetween(previous, mapped, {external_id: mapped.external_id, change_kind: previous === null ? "new" : "changed"});
   const observed: SourceState = {v: 1, profile: {id: "linear-issues-fixture", version: 1}, cursor: null, open: false, complete_observations: 0,
     records: {[mapped.external_id]: {after: change.after!, digest: change.content_digest, missing: 0, seen_at: NOW}}};
-  const adapter = createSourceOverlayAdapter({content: {bundle: w.bundle, registry: w.registry, okfVersion: "0.2"}, policy: w.bound.policy,
+  const adapter = createSourceOverlayAdapter({content: {bundle: w.bundle, registry: w.registry, okfVersion: "0.3"}, policy: w.bound.policy,
     actor: "process:linear-fixture", overlays: await buildSourceIndex(w.bundle), accepted: durable?.accepted,
     hooks: {sourceProperties: () => linearSourceProperties(row)}});
   const result = cached ? await adapter.reconcile(durable!.observed, NOW) : await adapter.commit({feed: FEED, provider: RESOURCE, observed_at: NOW, page: 1, replay: false,
