@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 const readJson = async file => JSON.parse(await readFile(new URL(file,import.meta.url),'utf8'));
+// The plugin compatibility value the CLI checks, and the Core package version installed as a peer.
+const PLUGIN_CORE='0.2.0-pre.60';
+const CORE_PACKAGE='0.4.10-pre.11';
 test('private integration metadata retains optional compatibility and lockfile contains only installable tools',async () => {
   const root = await readJson('../package.json');
   const pkg = await readJson('../integrations/github/package.json');
@@ -12,9 +15,10 @@ test('private integration metadata retains optional compatibility and lockfile c
   assert.equal(pkg.private,true);
   assert.equal(pkg.publishConfig,undefined);
   assert.deepEqual(pkg.repository,{type:'git',url:'git+https://github.com/Holaxis-ai/superbee-plugins.git',directory:'integrations/github'});
-  assert.deepEqual(pkg.peerDependencies,{'@superbee/core':'0.2.0-pre.46'});
+  assert.deepEqual(pkg.peerDependencies,{'@superbee/core':CORE_PACKAGE});
   assert.deepEqual(pkg.peerDependenciesMeta,{'@superbee/core':{optional:true}});
-  assert.equal(pkg.superbeeIntegration.core,pkg.peerDependencies['@superbee/core']);
+  // The plugin compatibility value is not the Core package version.
+  assert.equal(pkg.superbeeIntegration.core,PLUGIN_CORE);
   assert.deepEqual(pkg.superbeeIntegration.profiles,[{id:'github-issues',version:2,entry:'dist/profile.mjs'}]);
   assert.equal(pkg.dependencies,undefined);
   assert.equal(pkg.devDependencies,undefined);
@@ -35,18 +39,19 @@ test('private integration metadata retains optional compatibility and lockfile c
 
 test('Blender local operation retains exact Core compatibility',async () => {
   const blender = await readJson('../integrations/blender/package.json');
-  assert.equal(blender.superbeeLocalOperations.core,'0.2.0-pre.46');
+  assert.equal(blender.superbeeLocalOperations.core,PLUGIN_CORE);
 });
 
 test('verification local operation retains exact Core compatibility',async () => {
   const verification = await readJson('../integrations/verification/package.json');
-  assert.equal(verification.superbeeLocalOperations.core,'0.2.0-pre.46');
+  assert.equal(verification.superbeeLocalOperations.core,PLUGIN_CORE);
 });
 
 test('civic-records local operation retains private publication and exact Core compatibility',async()=>{
   const civic=await readJson('../integrations/civic-records/package.json');
   assert.equal(civic.private,true);
-  assert.equal(civic.superbeeLocalOperations.core,'0.2.0-pre.46');
+  assert.equal(civic.superbeeLocalOperations.core,PLUGIN_CORE);
+  assert.deepEqual(civic.peerDependencies,{'@superbee/core':CORE_PACKAGE});
   assert.deepEqual(civic.superbeeLocalOperations.assets,[]);
   assert.match(civic.scripts.prepublishOnly,/process\.exit\(1\)/);
   assert.equal(civic.dependencies,undefined);

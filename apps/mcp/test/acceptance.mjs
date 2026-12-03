@@ -228,13 +228,9 @@ try {
       ),
     ).href
   );
-  // Every row but documents.verify.v1: a verification is a person's act, not an agent's.
-  await operationTools({
-    tools,
-    rows: library
-      .localOperationTools()
-      .filter((row) => row.operationId !== "documents.verify.v1"),
-  });
+  // Every row the library lists. Verify is not one: a verification is a person's act.
+  await operationTools({ tools, rows: library.localOperationTools() });
+  assert.ok(!tools.some((tool) => tool.name === "verify_document"), "verify_document");
   const resources = new Map();
   for (const r of (await client.listResources()).resources) {
     const { text } = (await client.readResource({ uri: r.uri })).contents[0];

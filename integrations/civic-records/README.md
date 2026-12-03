@@ -15,8 +15,8 @@ out of this repository's adapter. Source discovery/conversion remain separate wo
 
 ## Compatibility and acquisition
 
-Public Core helper `0.2.0-pre.46`; executable CLI `0.4.6-pre.7`, source
-`f98d11d4e5ecabcc0ad9f60caa509c2cd36ee30b`; Node `26.8.2` for the repository toolchain.
+Plugin Core compatibility `0.2.0-pre.60`; public Core package `0.4.10-pre.11`; executable CLI `0.4.10-pre.11`, source
+`953b6b5d01135d69b1d99b1abcf24d0c6437255c`; Node `26.8.2` for the repository toolchain.
 Acquire a reviewed full Git commit, perform the root README's ordinary dependency setup, then:
 
 ```sh

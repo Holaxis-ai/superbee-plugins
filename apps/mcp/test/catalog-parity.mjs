@@ -1,5 +1,6 @@
 // Run from the built apps/mcp directory with a packed CLI library and an executable
-// containing the bundled reference MCP. Neither server loads source from a sibling checkout.
+// containing the bundled reference MCP (superbee 0.4.8, the last CLI that bundled one).
+// Neither server loads source from a sibling checkout.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -580,8 +581,36 @@ async function hostedCheckoutWrites({ call, tool }, dir) {
   assert.equal(read.data.document.body, "Unsent.\n");
 }
 
-/** The one library operation the app does not offer. */
+/** The operation no door of the app offers: a verification is a person's act. */
 const VERIFY = "documents.verify.v1";
+
+/** The library's operation tools, every one of which the app offers. */
+const OPERATION_TOOLS = [
+  "add_document_link",
+  "apply_kind_draft",
+  "apply_recipe_evolution",
+  "apply_recipe_install",
+  "change_kind_field",
+  "create_document",
+  "delete_document",
+  "find_connected_documents",
+  "inspect_bundle",
+  "inspect_bundle_model",
+  "list_bundle_folder",
+  "list_views",
+  "preview_kind_draft",
+  "preview_recipe_evolution",
+  "preview_recipe_install",
+  "query_document_edges",
+  "query_documents",
+  "read_bundle_graph",
+  "read_document",
+  "read_document_history",
+  "read_document_relationships",
+  "replace_document",
+  "search_documents",
+  "update_document",
+];
 
 /** The library's answer when an operations door is given a recipe path or URL. */
 const PLACE_REFUSED =
@@ -1182,15 +1211,15 @@ try {
         ),
       ).href
     );
-    // The library's rows less documents.verify.v1, which the app does not offer: a
-    // verification is a person's act, and this door's caller is an agent.
-    const libraryRows = localOperationTools();
-    assert.ok(
-      libraryRows.some((row) => row.operationId === VERIFY),
-      "the library lists documents.verify.v1",
+    // The library's rows, all offered. Verify is not among them: a verification is a
+    // person's act, and this door's caller is an agent.
+    const rows = localOperationTools();
+    assert.deepEqual(
+      rows.map((row) => row.toolName).sort(),
+      OPERATION_TOOLS,
+      "operation tools the app offers",
     );
-    const rows = libraryRows.filter((row) => row.operationId !== VERIFY);
-    assert.equal(rows.length, 24, "operation tools the app offers");
+    assert.ok(!rows.some((row) => row.operationId === VERIFY), "no verify row");
     const actual = await exercise(
       plugin,
       [],
@@ -1247,7 +1276,7 @@ try {
       `Agent writes recorded the person as updater and the connected agent as producer, confirmed edits the person in both, on OKF 0.2 and 0.3, in fixed and catalog mode: ${JSON.stringify(stored)}.`,
     );
     console.log(
-      `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists less documents.verify.v1, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
+      `Packed plugin matched the bundled reference's View and catalog tool interfaces plus its refusal shapes and input rules, offered the ${rows.length} operation tools the library lists, none of them verify, and passed workspace routing, pinned edits, bundleless launches, local and hosted operations, held checkout writes and refusals as data.`,
     );
   } finally {
     await host.close();
