@@ -413,6 +413,13 @@ async function operations({ tool, refused }, host, folders, rows) {
     false,
   );
   assert.match(listed.notes.join("\n"), /folder answers it/);
+  // Older hosts omit this field. A newer host's schema is display data only.
+  assert.equal(Object.hasOwn(listed.operations[0], "dataJsonSchema"), false);
+  const dataJsonSchema = { type: "object", required: ["versions", "total"] };
+  host.setHistoryDataSchema(dataJsonSchema);
+  assert.deepEqual((await list(hostedWorkspace)).operations, [
+    { ...listed.operations[0], dataJsonSchema },
+  ]);
   host.requests.length = 0;
   const runHistory = {
     workspace: hostedWorkspace,
@@ -475,13 +482,19 @@ async function operations({ tool, refused }, host, folders, rows) {
  * the folder is opened, so `run_operation` stays a read-only tool.
  */
 async function localOperations({ tool, refused }, list, folders, rows) {
+  const { operations } = await list("alpha");
   assert.deepEqual(
-    (await list("alpha")).operations.map((op) => op.operationId).sort(),
+    operations.map((op) => op.operationId).sort(),
     rows
       .filter((row) => !row.writes)
       .map((row) => row.operationId)
       .sort(),
   );
+  for (const op of operations) {
+    const row = rows.find((row) => row.operationId === op.operationId);
+    assert.deepEqual(op.dataJsonSchema, row.dataJsonSchema, op.operationId);
+    assert.deepEqual(op.resultJsonSchema, row.resultJsonSchema, op.operationId);
+  }
   const read = (
     await tool("run_operation", {
       workspace: "alpha",
@@ -490,6 +503,18 @@ async function localOperations({ tool, refused }, list, folders, rows) {
     })
   ).structuredContent;
   assert.match(read.result.document.body, /Unique alpha text/);
+  // Compile only the trusted local fixture's schemas, never the host's.
+  const descriptor = operations.find((op) => op.operationId === read.operationId);
+  const validator = new AjvJsonSchemaValidator();
+  const data = validator.getValidator(descriptor.dataJsonSchema);
+  const envelope = validator.getValidator(descriptor.resultJsonSchema);
+  const typed = (await tool("read_document", {
+    bundleId: "alpha",
+    documentId: docId,
+  })).structuredContent;
+  assert.ok(data(read.result).valid);
+  assert.ok(envelope(typed).valid);
+  assert.deepEqual(read.result, typed.data);
   const file = path.join(folders.alpha, docId + ".md");
   const before = await readFile(file, "utf8");
   const writes = [
