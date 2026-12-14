@@ -18,7 +18,11 @@ import type {
 } from "@superbee/cli/view-workspace/v1";
 import { z } from "zod";
 
-import { failureCode, failureRetryable } from "./refusal.js";
+import {
+  failureCode,
+  failureRetryable,
+  refusalOutputSchema,
+} from "./refusal.js";
 
 /** How a tool finds its bundle: the one this server was started on, or one from the catalog. */
 export type BundleSelection =
@@ -54,9 +58,12 @@ export function operationAnnotations(row: LocalOperationTool): ToolAnnotations {
       };
 }
 
+const fixedErrors = ["invalid_input", "bundle_unavailable"] as const;
+const catalogErrors = [...fixedErrors, "bundle_not_found"] as const;
+
 function refused(
   operationId: string,
-  code: string,
+  code: (typeof catalogErrors)[number],
   message: string,
   retryable = false,
 ): OperationEnvelope {
@@ -104,10 +111,32 @@ function inputSchema(
   } as JsonSchemaType;
 }
 
-/**
- * The SDK checks nothing before the call: the operation parses its own input and words its own
- * `invalid_input`, as on hosted. The advertised schema is that input's.
- */
+/** Workspace selection can fail before the operation runs, so even a write can
+ * return a plain error without writeState. The CLI's inline schemas use draft-07
+ * tuples (notably in the graph and model), so declare that dialect at the root. */
+function outputSchema(
+  row: LocalOperationTool,
+  bundles: BundleSelection,
+): JsonSchemaType {
+  const selectionFailure = z.strictObject({
+    ok: z.literal(false),
+    operationId: z.literal(row.operationId),
+    error: refusalOutputSchema.shape.error.extend({
+      code: z.enum("fixed" in bundles ? fixedErrors : catalogErrors),
+    }),
+  });
+  const { $schema, ...failure } = z.toJSONSchema(selectionFailure, {
+    target: "draft-7",
+  });
+  return {
+    $schema,
+    type: "object",
+    anyOf: [row.resultJsonSchema, failure],
+  } as JsonSchemaType;
+}
+
+/** The operation owns validation and refusal wording. Advertise both schemas
+ * without a second SDK validation step before or after a write. */
 const unchecked: jsonSchemaValidator = {
   getValidator:
     <T>(): JsonSchemaValidator<T> =>
@@ -175,6 +204,7 @@ export function registerLocalOperationTools(
         title: row.title,
         description: row.description,
         inputSchema: fromJsonSchema(inputSchema(row, bundles), unchecked),
+        outputSchema: fromJsonSchema(outputSchema(row, bundles), unchecked),
         annotations,
       },
       async (args: unknown): Promise<CallToolResult> => {
