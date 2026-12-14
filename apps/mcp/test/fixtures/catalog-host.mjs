@@ -39,6 +39,7 @@ function descriptor(operationId) {
 export async function startHostedFixture() {
   const requests = [];
   let offersOperations = true;
+  let historyDataSchema;
   const server = createServer(async (request, response) => {
     const send = (status, body, headers = {}) => {
       response.writeHead(status, {
@@ -91,7 +92,10 @@ export async function startHostedFixture() {
       return send(404, { error: "not_found" });
     if (name === "operations")
       return send(200, {
-        operations: [descriptor("documents.read.v1"), descriptor(history)],
+        operations: [
+          descriptor("documents.read.v1"),
+          { ...descriptor(history), dataJsonSchema: historyDataSchema },
+        ],
       });
     if (name === "run" && body?.operationId !== history)
       return send(400, { error: { code: "unknown_operation" } });
@@ -103,6 +107,9 @@ export async function startHostedFixture() {
   await once(server, "listening");
   const origin = `http://127.0.0.1:${server.address().port}`;
   return {
+    setHistoryDataSchema(schema) {
+      historyDataSchema = schema;
+    },
     setOperationsAvailable(value) {
       offersOperations = value;
     },
