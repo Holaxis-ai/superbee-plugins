@@ -142,7 +142,6 @@ function operationToolContract(row, mode) {
       properties,
       ...(required ? { required } : {}),
     },
-    output: undefined,
     annotations: row.writes
       ? {
           readOnlyHint: false,
@@ -751,6 +750,51 @@ async function recipeNamesOnlyByRun({ call, tool }, dir, bundle) {
   );
 }
 
+/** Check structured errors explicitly: MCP clients may skip validation on isError. */
+async function typedAnswers({ call }, tools, mode) {
+  const validator = new AjvJsonSchemaValidator();
+  const checks = new Map();
+  for (const name of OPERATION_TOOLS) {
+    assert.equal(tools[name].output?.type, "object", name);
+    checks.set(name, validator.getValidator(tools[name].output));
+  }
+  const read = checks.get("read_document");
+  const write = checks.get("update_document");
+  const selector = mode === "catalog" ? { bundleId: "alpha" } : {};
+  const success = await call("read_document", { ...selector, documentId: docId });
+  assert.equal(success.structuredContent.ok, true);
+  assert.ok(read(success.structuredContent).valid);
+  assert.ok(!read({ ...success.structuredContent, data: {} }).valid);
+
+  const missing = await call("read_document", {
+    ...selector,
+    documentId: "tasks/none",
+  });
+  assert.equal(missing.structuredContent.error.code, "document_not_found");
+  assert.ok(read(missing.structuredContent).valid);
+  const invalid = await call("update_document", selector);
+  assert.equal(invalid.structuredContent.error.writeState, "not_applied");
+  assert.ok(write(invalid.structuredContent).valid);
+
+  // A selector refusal happens before a write is attempted and has no writeState.
+  const refused = await call("update_document", { bundleId: "bad selector" });
+  const answer = refused.structuredContent;
+  assert.equal(answer.error.code, "invalid_input");
+  assert.deepEqual(JSON.parse(refused.content[0].text), answer);
+  assert.equal(Object.hasOwn(answer.error, "writeState"), false);
+  assert.ok(write(answer).valid);
+  assert.ok(!read(answer).valid);
+  const withCode = (code) => ({ ...answer, error: { ...answer.error, code } });
+  assert.ok(!write(withCode("version_conflict")).valid);
+  assert.ok(write(withCode("bundle_unavailable")).valid);
+  assert.equal(write(withCode("bundle_not_found")).valid, mode === "catalog");
+  if (mode === "catalog") {
+    const absent = await call("update_document", { bundleId: "missing" });
+    assert.equal(absent.structuredContent.error.code, "bundle_not_found");
+    assert.ok(write(absent.structuredContent).valid);
+  }
+}
+
 /** Refusals the plugin answers as data, beyond the shared journeys. */
 async function pluginRefusals({ refused, call }, mode) {
   const workspace = mode === "catalog" ? { workspace: "alpha" } : {};
@@ -1098,7 +1142,9 @@ async function exercise(command, dir, host, rows) {
       );
       await pluginRefusals(session, "fixed");
       await recipeNamesOnly(session, dir, folders.alpha);
-      return surface(session.client, counts.fixed);
+      const tools = await surface(session.client, counts.fixed);
+      await typedAnswers(session, tools, "fixed");
+      return tools;
     },
   );
   const catalog = await withClient(
@@ -1107,6 +1153,7 @@ async function exercise(command, dir, host, rows) {
     env,
     async (session) => {
       const tools = await surface(session.client, counts.catalog);
+      await typedAnswers(session, tools, "catalog");
       await catalogJourney(session, folders);
       await bundleless(session);
       await operations(session, host, folders, rows);
@@ -1215,12 +1262,15 @@ try {
         if (output)
           assert.deepEqual(output.anyOf?.at(-1), REFUSAL_JSON_SCHEMA, `${mode} ${name} refusal`);
       }
-      for (const row of rows)
+      for (const row of rows) {
+        const { output, ...contract } = tools[row.toolName];
+        assert.deepEqual(output.anyOf[0], row.resultJsonSchema, row.toolName);
         assert.deepEqual(
-          tools[row.toolName],
+          contract,
           operationToolContract(row, mode),
           `${mode} ${row.toolName} tool contract`,
         );
+      }
     }
     const producerHome = path.join(scratch, "producer-home");
     await mkdir(producerHome, { recursive: true });
