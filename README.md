@@ -34,9 +34,9 @@ no merge, release or deployment authority.
 
 [`recipe-index.json`](recipe-index.json) is the curated `recipe-index/v1` index. A CLI at a version
 that has `recipe add --index` can install from it; Hosted does not install from it yet. It lists one
-current version of each listed recipe, pinned by two digests, and two cookbooks: `my-home` (recipes
-`my-home`, `my-home-maintenance`, `my-home-costs`, in dependency order) and `research`
-(qualified Deep Research, an experimental prerelease). A cookbook is a named group; every recipe in it stays
+current version of each listed recipe, pinned by two digests, and three cookbooks. `my-home` installs the home recipes in
+dependency order. `research` installs qualified Deep Research. `proof-research` adds Proof
+Attempts to Deep Research. Both research options are experimental prereleases. A cookbook is a named group; every recipe in it stays
 individually installable. Other folders under `recipes/` are unlisted and stay installable by path.
 
 [Claims](recipes/claims/recipe.md) adds an evidence-backed Claim Kind. [Review Workflow](recipes/review-workflow/recipe.md)
@@ -108,6 +108,16 @@ instances. The [three synthetic journeys](examples/deep-research/README.md) incl
 an explicitly invoked new-bundle starter, a small disjoint place-history extension
 and focused installed-public-CLI checks. Existing research migrations, optional
 readers/companions and real-use effectiveness remain separate work.
+
+## Proof Research (experimental)
+
+[Proof Attempts](recipes/holaxis-proof-attempts/recipe.md) records the target,
+method, input revision and outcome of an argument. A failed method can coexist
+with a verified solution to the same question. The optional `proof-research`
+cookbook installs qualified Deep Research first. Existing `research` installs
+stay unchanged. The [worked example](examples/proof-attempts/README.md)
+shows how to find a failed argument and inspect its repair. Installation
+runs no prover and grants no provider access.
 
 ## Optional recipe-author tooling
 

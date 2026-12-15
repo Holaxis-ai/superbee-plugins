@@ -386,14 +386,17 @@ test('the committed index is current and Core accepts it', async () => {
   assert.equal(parsed.ok, true, JSON.stringify(parsed.error));
   assert.deepEqual((await buildRecipeIndex(repo)).bytes, bytes);
   assert.deepEqual(parsed.index.recipes.map(entry => entry.id), [
-    'claims', 'holaxis-decision', 'holaxis-deep-research', 'my-home', 'my-home-costs', 'my-home-maintenance',
+    'claims', 'holaxis-decision', 'holaxis-deep-research', 'holaxis-proof-attempts', 'my-home', 'my-home-costs', 'my-home-maintenance',
     'resource', 'review-workflow',
   ]);
   assert.deepEqual(parsed.index.cookbooks.map(entry => [entry.id, entry.recipes]), [
     ['my-home', ['my-home', 'my-home-maintenance', 'my-home-costs']],
+    ['proof-research', ['holaxis-deep-research', 'holaxis-proof-attempts']],
     ['research', ['holaxis-deep-research']],
   ]);
-  assert.match(parsed.index.cookbooks[1].summary, /prerelease/);
+  for (const id of ['research', 'proof-research']) {
+    assert.match(parsed.index.cookbooks.find(c => c.id === id).summary, /prerelease/);
+  }
   assert.match(parsed.index.recipes.find(entry => entry.id === 'holaxis-deep-research').version, /-pre\.\d+$/);
   const myHome = parsed.index.cookbooks[0].discovery;
   assert.equal(myHome.offer, 'Keep track of your home: rooms, appliances, repairs, warranties and what you spent.');
@@ -423,7 +426,8 @@ test('cookbooks and standalone recipes resolve through a reader over this checko
     seen.push(location);
     return readFile(path.join(repo, location));
   };
-  for (const [id, members] of [['my-home', ['my-home', 'my-home-maintenance', 'my-home-costs']], ['research', ['holaxis-deep-research']]]) {
+  // A shared prerequisite must be verified once per cookbook that consumes it.
+  for (const {id, recipes: members} of index.cookbooks) {
     const result = await resolveCookbook(index, id, read);
     assert.equal(result.ok, true, JSON.stringify(result.error));
     assert.deepEqual(result.recipes.map(entry => entry.recipe.id), members);
@@ -437,7 +441,10 @@ test('cookbooks and standalone recipes resolve through a reader over this checko
     assert.equal(result.ok, true, JSON.stringify(result.error));
     assert.equal(result.verified.source_digest, source_digest);
   }
-  const listed = index.recipes.flatMap(entry => entry.files.map(file => `${entry.root}/${file}`));
+  const listed = index.recipes.flatMap(entry => {
+    const uses = index.cookbooks.filter(c => c.recipes.includes(entry.id)).length || 1;
+    return Array(uses).fill(entry.files.map(file => `${entry.root}/${file}`)).flat();
+  });
   assert.deepEqual(seen.sort(), listed.sort());
 
   const tampered = await resolveCookbook(index, 'research', async location => {

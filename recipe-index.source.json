@@ -76,6 +76,16 @@
       }
     },
     {
+      "id": "holaxis-proof-attempts",
+      "designation": "supported",
+      "maintainer": "Holaxis-ai",
+      "discovery": {
+        "keywords": ["mathematics", "proofs", "counterexamples", "proof attempts"],
+        "categories": ["research"],
+        "audience": "both"
+      }
+    },
+    {
       "id": "holaxis-decision",
       "designation": "supported",
       "maintainer": "Holaxis-ai",
@@ -156,6 +166,20 @@
           "money"
         ],
         "audience": "personal"
+      }
+    },
+    {
+      "id": "proof-research",
+      "title": "Proof Research",
+      "summary": "Deep Research with Proof Attempts for tracing successful and failed arguments. Both recipes are experimental prereleases.",
+      "designation": "supported",
+      "maintainer": "Holaxis-ai",
+      "recipes": ["holaxis-deep-research", "holaxis-proof-attempts"],
+      "discovery": {
+        "offer": "Find previous proof attempts, follow the evidence and see which assumptions changed before a retry.",
+        "keywords": ["proofs", "lemmas", "mathematics", "research"],
+        "categories": ["research"],
+        "audience": "both"
       }
     },
     {
