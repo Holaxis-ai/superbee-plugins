@@ -30,30 +30,30 @@ The cookbook itself adds definitions only.
 ```sh
 core=github.com/holaxis-ai/superbee-plugins/deep-research
 attempt='github.com/holaxis-ai/superbee-plugins/proof-attempts/Proof Attempt'
-sample() { superbee new "$@" --dir "$B" --actor process:proof-example; }
+record_proof_example() { superbee new "$@" --dir "$B" --actor process:proof-example; }
 
-sample "$core/Research Question" divisors --title 'Can we multiply these divisors?' \
+record_proof_example "$core/Research Question" divisors --title 'Can we multiply these divisors?' \
   --progress_status investigating --next_action 'Check the assumptions of the product rule.'
-sample "$core/Research Claim" twelve --title 'Divisibility by twelve' \
+record_proof_example "$core/Research Claim" twelve --title 'Divisibility by twelve' \
   --statement 'If 3 and 4 divide n then 12 divides n.' --scope 'All integers n' \
   --assertion_mode hypothesis --evidence_state unassessed --review_state unreviewed
-sample "$core/Research Source" worksheet --title 'Divisibility worksheet' \
+record_proof_example "$core/Research Source" worksheet --title 'Divisibility worksheet' \
   --citation 'This example, worksheet-v1, lines A and B below' --inspection_state inspected
-sample "$core/Research Observation" four --title 'Repeated factor' \
+record_proof_example "$core/Research Observation" four --title 'Repeated factor' \
   --observation '2 and 4 divide 4, but 8 does not.' --locator 'Line A' \
   --inspection_mode source_text --link 'drawn from=research-sources/worksheet'
-sample "$core/Research Observation" coprime --title 'Coprime factors' \
+record_proof_example "$core/Research Observation" coprime --title 'Coprime factors' \
   --observation 'Writing n = 4k gives 3 dividing k since 4 is 1 modulo 3.' \
   --locator 'Line B' --inspection_mode source_text --link 'drawn from=research-sources/worksheet'
 
-route() {
-  sample "$attempt" "$@" --target twelve --revision worksheet-v1 \
+record_proof_attempt() {
+  record_proof_example "$attempt" "$@" --target twelve --revision worksheet-v1 \
     --link 'addresses=research-questions/divisors' --link 'tests claim=research-claims/twelve'
 }
-route unrestricted --title 'Multiply arbitrary divisors' --method 'Unrestricted product rule' \
+record_proof_attempt unrestricted --title 'Multiply arbitrary divisors' --method 'Unrestricted product rule' \
   --outcome rejected --revisit_when 'Prove that the divisors are coprime.' \
   --link 'observed result=research-observations/four'
-route reduced --title 'Reduce modulo three' --method 'Use 4 = 1 modulo 3' \
+record_proof_attempt reduced --title 'Reduce modulo three' --method 'Use 4 = 1 modulo 3' \
   --outcome checked --replay 'Inspect line B of worksheet-v1.' \
   --link 'observed result=research-observations/coprime' \
   --link 'revises attempt=proof-attempts/unrestricted'
