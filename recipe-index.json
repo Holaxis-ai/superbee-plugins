@@ -84,6 +84,32 @@
       }
     },
     {
+      "id": "holaxis-proof-attempts",
+      "version": "0.1.0-pre.1",
+      "designation": "supported",
+      "maintainer": "Holaxis-ai",
+      "source_digest": "sha256:61f141f9213cb1d502d6799c866dbd46557309cb28f3b4eca4942b493e40b844",
+      "files_digest": "sha256:93be474d5a522d268a282fd4c52eef55212a9c5ac1ce11c659ebb42b1d21cdc2",
+      "root": "recipes/holaxis-proof-attempts",
+      "files": [
+        "conventions/holaxis-proof-attempts/proof-attempt.md",
+        "recipe.md",
+        "references/holaxis-proof-attempts/workflow.md"
+      ],
+      "discovery": {
+        "keywords": [
+          "mathematics",
+          "proofs",
+          "counterexamples",
+          "proof attempts"
+        ],
+        "categories": [
+          "research"
+        ],
+        "audience": "both"
+      }
+    },
+    {
       "id": "my-home",
       "version": "0.4.0",
       "designation": "supported",
@@ -250,6 +276,30 @@
           "money"
         ],
         "audience": "personal"
+      }
+    },
+    {
+      "id": "proof-research",
+      "title": "Proof Research",
+      "summary": "Deep Research with Proof Attempts for tracing successful and failed arguments. Both recipes are experimental prereleases.",
+      "designation": "supported",
+      "maintainer": "Holaxis-ai",
+      "recipes": [
+        "holaxis-deep-research",
+        "holaxis-proof-attempts"
+      ],
+      "discovery": {
+        "offer": "Find previous proof attempts, follow the evidence and see which assumptions changed before a retry.",
+        "keywords": [
+          "proofs",
+          "lemmas",
+          "mathematics",
+          "research"
+        ],
+        "categories": [
+          "research"
+        ],
+        "audience": "both"
       }
     },
     {
