@@ -46,7 +46,7 @@ export async function exerciseScreens({
         write: false,
       })
     ).outputFiles[0].text;
-    async function screen(name, input) {
+    async function screen(name, input, intercept) {
       const page = await browser.newPage();
       const uri = tools.find((t) => t.name === name)._meta.ui.resourceUri;
       const result = await tool(name, input);
@@ -58,7 +58,7 @@ export async function exerciseScreens({
             (t) => t.name === name && t._meta?.ui?.visibility?.includes("app"),
           ),
         );
-        return client.callTool({ name, arguments: args });
+        return intercept?.(name, args) ?? client.callTool({ name, arguments: args });
       });
       await page.evaluate(
         ({ input, result }) => {
@@ -86,6 +86,36 @@ export async function exerciseScreens({
       .getByText("Registered editor")
       .waitFor();
     await registered.page.close();
+
+    // A refused subscription must be visible even when the View ignores its bridge error.
+    const late = Promise.withResolvers();
+    const refusal = { content: [], structuredContent: { outcome: { reply: { type: "error", error: { code: "RUNTIME" } } } } };
+    const live = await screen("show_view", {
+      mode: "transient",
+      title: "Live notes",
+      html: `<button>Watch</button><output></output><script>
+        let n = 0;
+        document.querySelector('button').onclick = () => parent.postMessage({bridge:'v0',type:'subscribe',id:'s'+(++n)},'*');
+        addEventListener('message', e => { if(e.data?.type==='error') document.querySelector('output').textContent += 'failed '; });
+      </script>`,
+      access: "bundle-read",
+    }, (name, args) => {
+      if (name !== "durable_view_bridge" || args.request.type !== "subscribe") return;
+      if (args.request.id === "s1") return refusal;
+      if (args.request.id === "s2") return late.promise;
+    });
+    await live.shell.locator("#authorization-apply").click();
+    const watch = live.shell.frameLocator("#active-view").getByText("Watch");
+    await watch.click();
+    const warning = live.shell.getByText("Live updates are unavailable", { exact: false });
+    await warning.waitFor();
+    await watch.click();
+    await watch.click();
+    await warning.waitFor({ state: "hidden" });
+    late.resolve(refusal);
+    await live.shell.frameLocator("#active-view").getByText("failed failed").waitFor();
+    assert.equal(await warning.isVisible(), false, "a late refusal cannot undo a successful subscription");
+    await live.page.close();
 
     const { version } = await document();
     const action = {

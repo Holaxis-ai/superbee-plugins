@@ -70,6 +70,8 @@ let pending: PendingAction | null = null;
 let preparingActiveAction: { launchId: string; requestId: string; attempt: ViewLaunchAttempt } | null = null;
 let finishingAction: PendingAction | null = null;
 const launchFence = createViewLaunchFence();
+const manualRefresh = document.getElementById("manual-refresh")!;
+let subscribed = false;
 let pollTimer: number | null = null;
 let pollAcknowledgement: string | undefined;
 let suspendedDurableLaunch: string | null = null;
@@ -154,6 +156,8 @@ function abandonActionOperations(): void {
 }
 
 function stopPolling(): void {
+  subscribed = false;
+  manualRefresh.hidden = true;
   if (pollTimer !== null) window.clearTimeout(pollTimer);
   pollTimer = null;
   pollAcknowledgement = undefined;
@@ -434,17 +438,20 @@ function durablePayloadFor(
     : null;
 }
 
-function scheduleDurablePoll(launchId: string, attempt: ViewLaunchAttempt): void {
+function scheduleDurablePoll(launchId: string, attempt: ViewLaunchAttempt, elapsed = 0): void {
   if (!durablePayloadFor(launchId, attempt) || pollTimer !== null) return;
+  // Leave slow workspaces ten times the last round trip to rest, up to ten seconds.
+  const delay = Math.min(10_000, Math.max(1_000, elapsed * 10));
   pollTimer = window.setTimeout(() => {
     pollTimer = null;
     void pollDurableView(launchId, attempt);
-  }, 1_000);
+  }, delay);
 }
 
 async function pollDurableView(launchId: string, attempt: ViewLaunchAttempt): Promise<void> {
   if (!durablePayloadFor(launchId, attempt)) return;
   try {
+    const start = performance.now();
     const response = await app.callServerTool({
       name: "poll_durable_view",
       arguments: {
@@ -481,7 +488,7 @@ async function pollDurableView(launchId: string, attempt: ViewLaunchAttempt): Pr
     } else if (poll.status !== "unchanged") {
       throw new Error(`Unsupported durable View poll status '${poll.status}'.`);
     }
-    scheduleDurablePoll(launchId, attempt);
+    scheduleDurablePoll(launchId, attempt, performance.now() - start);
   } catch (error) {
     if (!durablePayloadFor(launchId, attempt)) return;
     retirePayload();
@@ -549,9 +556,16 @@ async function forwardDurableBridgeMessage(
     if (isRecord(outcome.reply)) {
       frame.contentWindow?.postMessage(outcome.reply, "*");
     }
-    if (outcome.subscribed === true) scheduleDurablePoll(launchId, attempt);
+    if (outcome.subscribed === true && !subscribed) {
+      subscribed = true;
+      manualRefresh.hidden = true;
+      scheduleDurablePoll(launchId, attempt);
+    } else if (!subscribed && isRecord(request) && request.type === "subscribe") {
+      manualRefresh.hidden = false;
+    }
   } catch (error) {
     if (!durablePayloadFor(launchId, attempt)) return;
+    if (!subscribed && isRecord(request) && request.type === "subscribe") manualRefresh.hidden = false;
     const reply = bridgeError(
       request,
       error instanceof Error ? error.message : String(error),
