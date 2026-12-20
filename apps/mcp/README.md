@@ -107,7 +107,7 @@ actor=human:editor
 ```
 
 - For a single registered workspace, replace `--dir /absolute/path/to/bundle` with `--workspace planning`, using its exact catalog label or ID.
-- To choose from the private catalog in chat, omit both selectors. Use `list_workspaces` to select the workspace for subsequent tool calls. `list_operations` and `run_operation` run reads by ID: on the folder of a local or Git workspace, or on the host of a hosted checkout. A temporary View with explicit `access: none` can run without a workspace.
+- To choose from the private catalog in chat, omit both selectors. Use `list_workspaces` for registered IDs and labels. Opening a workspace checks the chosen folder. Pass `details: true` to check availability and see names, homes and reachable hosted bundles. `list_operations` and `run_operation` run reads by ID: on the folder of a local or Git workspace, or on the host of a hosted checkout. A temporary View with explicit `access: none` can run without a workspace.
 - Registration uses the user-level name `superbee-experimental`. Repeating the same command is safe. For a different workspace or actor, uninstall the existing experimental registration before installing again. Customized same-name entries require manual review.
 - OpenCode accepts v1 and v2 JSON/JSONC configurations. If both standard files exist, select the intended one with an absolute `OPENCODE_CONFIG`. Manage inline OpenCode configurations in the client.
 

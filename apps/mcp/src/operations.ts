@@ -17,6 +17,7 @@ import { z } from "zod";
 import {
   failureCode,
   failureRetryable,
+  WORKSPACE_RECOVERY,
   shownCode,
   okOrRefusal,
   refusal,
@@ -157,8 +158,7 @@ function failureResult(
   const code = shownCode(error);
   const retryable = failureRetryable(error);
   const next: Record<string, string> = {
-    NOT_FOUND:
-      "Call list_workspaces and retry with an available exact ID or label.",
+    NOT_FOUND: WORKSPACE_RECOVERY,
     TRANSIENT: "Retry the same call.",
     AUTH_REQUIRED:
       "Ask the person to sign in to the workspace's host on this machine, then retry.",

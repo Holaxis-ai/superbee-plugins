@@ -48,6 +48,7 @@ import {
   attempt,
   failureCode,
   failureRetryable,
+  WORKSPACE_RECOVERY,
   okOrRefusal,
   refusal,
   refusalFrom,
@@ -452,6 +453,7 @@ export function createMcpAppServer(
   }
   const catalog: ViewWorkspaceCatalog | undefined = source.catalog
     ? {
+        registrations: async () => (await catalogSession()).catalog.registrations(),
         list: async () => (await catalogSession()).catalog.list(),
         reachable: async () => (await catalogSession()).catalog.reachable(),
         open: async (selector) => (await catalogSession()).catalog.open(selector),
@@ -472,7 +474,7 @@ export function createMcpAppServer(
     } catch (error) {
       throw new Refused(
         failureCode(error, "NOT_FOUND"),
-        `Could not open Superbee workspace '${selector}'. Call list_workspaces and retry with an available exact ID or label.`,
+        `Could not open Superbee workspace '${selector}'. ${WORKSPACE_RECOVERY}`,
         failureRetryable(error),
       );
     }

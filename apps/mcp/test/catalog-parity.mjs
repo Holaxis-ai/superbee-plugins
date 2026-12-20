@@ -245,8 +245,13 @@ async function showDocument(tool, workspace) {
   return (await tool("resolve_document", { claim })).structuredContent.document;
 }
 
-async function catalogJourney({ tool, refused, call }, folders) {
-  const page = (await tool("list_workspaces")).structuredContent;
+async function catalogJourney({ tool, refused, call }, folders, host) {
+  const before = host.requests.length;
+  const quick = (await tool("list_workspaces")).structuredContent;
+  assert.equal(host.requests.length, before, "registration lookup stays offline");
+  assert.equal(quick.reachable, undefined);
+  const page = (await tool("list_workspaces", { details: true })).structuredContent;
+  assert.deepEqual(quick.workspaces, page.workspaces.map(({ id, label }) => ({ id, label })));
   assert.deepEqual(
     page.workspaces.map((w) => [w.label, w.available, w.home]).sort(),
     [
@@ -1154,7 +1159,7 @@ async function exercise(command, dir, host, rows) {
     async (session) => {
       const tools = await surface(session.client, counts.catalog);
       await typedAnswers(session, tools, "catalog");
-      await catalogJourney(session, folders);
+      await catalogJourney(session, folders, host);
       await bundleless(session);
       await operations(session, host, folders, rows);
       await hostedCheckoutWrites(session, dir);
@@ -1173,7 +1178,7 @@ async function exercise(command, dir, host, rows) {
     [],
     signedOut,
     async ({ tool, refused }) => {
-      const listing = (await tool("list_workspaces")).structuredContent;
+      const listing = (await tool("list_workspaces", { details: true })).structuredContent;
       assert.equal(listing.reachable, undefined);
       for (const [name, args] of [
         ["list_operations", { workspace: hostedWorkspace }],

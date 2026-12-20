@@ -21,6 +21,7 @@ import { z } from "zod";
 import {
   failureCode,
   failureRetryable,
+  WORKSPACE_RECOVERY,
   refusalOutputSchema,
 } from "./refusal.js";
 
@@ -184,7 +185,7 @@ async function workspaceFor(
     return refused(
       operationId,
       notFound ? "bundle_not_found" : "bundle_unavailable",
-      `Could not open bundle '${selector.data}'. Call list_workspaces and retry with an available exact ID or label.`,
+      `Could not open bundle '${selector.data}'. ${WORKSPACE_RECOVERY}`,
       failureRetryable(error),
     );
   }

@@ -6,6 +6,9 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+export const WORKSPACE_RECOVERY =
+  "Call list_workspaces with details set to true, then retry with an available workspace's exact ID or label.";
+
 /** A failure code as the CLI's error taxonomy spells it; any other code is not passed on. */
 export const FAILURE_CODE = /^[A-Z][A-Z_]{1,31}$/;
 /** A missing file or folder: the CLI's NOT_FOUND. */
