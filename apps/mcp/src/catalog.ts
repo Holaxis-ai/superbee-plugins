@@ -5,7 +5,6 @@ import {
   MAX_WORKSPACE_CATALOG_PAGE,
   WORKSPACE_HOMES,
   type ViewWorkspaceCatalog,
-  type WorkspaceSummary,
 } from "@superbee/cli/view-workspace/v1";
 import { z } from "zod";
 import { registerOperationTools } from "./operations.js";
@@ -22,7 +21,7 @@ const workspaceSummarySchema = z
       .regex(WORKSPACE_LABEL_PATTERN)
       .refine((value) => !value.startsWith("bnd_")),
     displayName: z.string().trim().min(1).max(200).optional(),
-    available: z.boolean(),
+    available: z.boolean().optional(),
     home: z.enum(WORKSPACE_HOMES).optional(),
   })
   .strict();
@@ -68,8 +67,8 @@ const listWorkspacesOutputSchema = z.object({
 });
 
 function normalizeWorkspaceSummaries(
-  listed: readonly WorkspaceSummary[],
-): WorkspaceSummary[] {
+  listed: readonly z.infer<typeof workspaceSummarySchema>[],
+) {
   const workspaces = listed
     .map((entry) => {
       const parsed = workspaceSummarySchema.parse(entry);
@@ -147,8 +146,8 @@ export function registerCatalogTools(
     {
       title: "List Superbee workspaces",
       description:
-        "List the bounded private catalog of Superbee workspaces available for explicit selection. Pass an ID or label as bundleId to the document tools, or as workspace to the View tools. Results contain only stable IDs, labels, display names, availability, and each workspace's home (local, git, or hosted, all read and written through their folder); they never expose filesystem paths.",
-      inputSchema: z.object({}).strict(),
+        "List registered Superbee workspace IDs and labels without opening folders. Pass an ID or label as bundleId to document tools or workspace to View tools. Set details to true to check availability, names and homes and find reachable hosted bundles without a local folder. These extra checks may take longer.",
+      inputSchema: z.object({ details: z.boolean().optional() }).strict(),
       outputSchema: okOrRefusal(listWorkspacesOutputSchema),
       annotations: {
         readOnlyHint: true,
@@ -158,13 +157,13 @@ export function registerCatalogTools(
       },
       _meta: { ui: { visibility: ["model"] } },
     },
-    async (): Promise<CallToolResult> => {
+    async ({ details }): Promise<CallToolResult> => {
       try {
-        const listed = await catalog.list();
+        const listed = details ? await catalog.list() : await catalog.registrations();
         const workspaces = normalizeWorkspaceSummaries(listed);
         const page = workspaces.slice(0, MAX_WORKSPACE_CATALOG_PAGE);
         // Best effort: a failure here never hides the folders, and a malformed entry is dropped.
-        const listing = await catalog.reachable().catch(() => undefined);
+        const listing = details ? await catalog.reachable().catch(() => undefined) : undefined;
         const reachable = (listing?.workspaces ?? [])
           .flatMap((entry) => {
             const parsed = reachableWorkspaceSchema.safeParse(entry);
@@ -175,20 +174,17 @@ export function registerCatalogTools(
           .map((note) => stripHostText(String(note), 400))
           .filter(Boolean)
           .slice(0, MAX_REACHABLE_NOTES);
-        const text =
+        let text =
           workspaces.length === 0
             ? "No Superbee workspaces are registered in this user's private catalog."
             : `Found ${workspaces.length} registered Superbee workspace(s); showing ${page.length}.`;
+        if (!details) {
+          text += " Use details: true to check availability and discover hosted bundles.";
+        } else if (reachable.length > 0) {
+          text += ` ${reachable.length} more can be reached but have no folder here. Each includes a checkout command.`;
+        }
         return {
-          content: [
-            {
-              type: "text",
-              text:
-                reachable.length === 0
-                  ? text
-                  : `${text} ${reachable.length} more can be reached but have no folder here; each names the command that brings it into one (tools cannot open them).`,
-            },
-          ],
+          content: [{ type: "text", text }],
           structuredContent: {
             workspaces: page,
             shown: page.length,
