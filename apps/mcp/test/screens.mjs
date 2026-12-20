@@ -46,7 +46,7 @@ export async function exerciseScreens({
         write: false,
       })
     ).outputFiles[0].text;
-    async function screen(name, input) {
+    async function screen(name, input, intercept) {
       const page = await browser.newPage();
       const uri = tools.find((t) => t.name === name)._meta.ui.resourceUri;
       const result = await tool(name, input);
@@ -58,7 +58,7 @@ export async function exerciseScreens({
             (t) => t.name === name && t._meta?.ui?.visibility?.includes("app"),
           ),
         );
-        return client.callTool({ name, arguments: args });
+        return intercept?.(name, args) ?? client.callTool({ name, arguments: args });
       });
       await page.evaluate(
         ({ input, result }) => {
@@ -86,6 +86,28 @@ export async function exerciseScreens({
       .getByText("Registered editor")
       .waitFor();
     await registered.page.close();
+
+    // A refused subscription must be visible even when the View ignores its bridge error.
+    let refuse = true;
+    const live = await screen("show_view", {
+      mode: "transient",
+      title: "Live notes",
+      html: `<button onclick="parent.postMessage({bridge:'v0',type:'subscribe',id:'s'},'*')">Watch</button>`,
+      access: "bundle-read",
+    }, (name, args) => {
+      if (refuse && name === "durable_view_bridge" && args.request.type === "subscribe") {
+        return { content: [], structuredContent: { outcome: { reply: { type: "error", error: { code: "RUNTIME" } } } } };
+      }
+    });
+    await live.shell.locator("#authorization-apply").click();
+    const watch = live.shell.frameLocator("#active-view").getByText("Watch");
+    await watch.click();
+    const warning = live.shell.getByText("Live updates are unavailable", { exact: false });
+    await warning.waitFor();
+    refuse = false;
+    await watch.click();
+    await warning.waitFor({ state: "hidden" });
+    await live.page.close();
 
     const { version } = await document();
     const action = {
