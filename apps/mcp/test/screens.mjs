@@ -88,25 +88,33 @@ export async function exerciseScreens({
     await registered.page.close();
 
     // A refused subscription must be visible even when the View ignores its bridge error.
-    let refuse = true;
+    const late = Promise.withResolvers();
+    const refusal = { content: [], structuredContent: { outcome: { reply: { type: "error", error: { code: "RUNTIME" } } } } };
     const live = await screen("show_view", {
       mode: "transient",
       title: "Live notes",
-      html: `<button onclick="parent.postMessage({bridge:'v0',type:'subscribe',id:'s'},'*')">Watch</button>`,
+      html: `<button>Watch</button><output></output><script>
+        let n = 0;
+        document.querySelector('button').onclick = () => parent.postMessage({bridge:'v0',type:'subscribe',id:'s'+(++n)},'*');
+        addEventListener('message', e => { if(e.data?.type==='error') document.querySelector('output').textContent += 'failed '; });
+      </script>`,
       access: "bundle-read",
     }, (name, args) => {
-      if (refuse && name === "durable_view_bridge" && args.request.type === "subscribe") {
-        return { content: [], structuredContent: { outcome: { reply: { type: "error", error: { code: "RUNTIME" } } } } };
-      }
+      if (name !== "durable_view_bridge" || args.request.type !== "subscribe") return;
+      if (args.request.id === "s1") return refusal;
+      if (args.request.id === "s2") return late.promise;
     });
     await live.shell.locator("#authorization-apply").click();
     const watch = live.shell.frameLocator("#active-view").getByText("Watch");
     await watch.click();
     const warning = live.shell.getByText("Live updates are unavailable", { exact: false });
     await warning.waitFor();
-    refuse = false;
+    await watch.click();
     await watch.click();
     await warning.waitFor({ state: "hidden" });
+    late.resolve(refusal);
+    await live.shell.frameLocator("#active-view").getByText("failed failed").waitFor();
+    assert.equal(await warning.isVisible(), false, "a late refusal cannot undo a successful subscription");
     await live.page.close();
 
     const { version } = await document();

@@ -71,6 +71,7 @@ let preparingActiveAction: { launchId: string; requestId: string; attempt: ViewL
 let finishingAction: PendingAction | null = null;
 const launchFence = createViewLaunchFence();
 const manualRefresh = document.getElementById("manual-refresh")!;
+let subscribed = false;
 let pollTimer: number | null = null;
 let pollAcknowledgement: string | undefined;
 let suspendedDurableLaunch: string | null = null;
@@ -155,6 +156,7 @@ function abandonActionOperations(): void {
 }
 
 function stopPolling(): void {
+  subscribed = false;
   manualRefresh.hidden = true;
   if (pollTimer !== null) window.clearTimeout(pollTimer);
   pollTimer = null;
@@ -554,15 +556,16 @@ async function forwardDurableBridgeMessage(
     if (isRecord(outcome.reply)) {
       frame.contentWindow?.postMessage(outcome.reply, "*");
     }
-    if (outcome.subscribed === true) {
+    if (outcome.subscribed === true && !subscribed) {
+      subscribed = true;
       manualRefresh.hidden = true;
       scheduleDurablePoll(launchId, attempt);
-    } else if (isRecord(request) && request.type === "subscribe") {
+    } else if (!subscribed && isRecord(request) && request.type === "subscribe") {
       manualRefresh.hidden = false;
     }
   } catch (error) {
     if (!durablePayloadFor(launchId, attempt)) return;
-    if (isRecord(request) && request.type === "subscribe") manualRefresh.hidden = false;
+    if (!subscribed && isRecord(request) && request.type === "subscribe") manualRefresh.hidden = false;
     const reply = bridgeError(
       request,
       error instanceof Error ? error.message : String(error),
