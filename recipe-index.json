@@ -23,6 +23,34 @@
       }
     },
     {
+      "id": "codebase-documentation",
+      "version": "0.1.0",
+      "designation": "supported",
+      "maintainer": "Holaxis-ai",
+      "source_digest": "sha256:f15de4bf2d6c40c805d1d8ad74b1715dbf8630fd17a3f4cbeb715a9479dc11ad",
+      "files_digest": "sha256:99470de9d7a3c0d9b331e7b1b07a7a8b7ec98aa97d411c5154663bc01125c04b",
+      "root": "recipes/codebase-documentation",
+      "files": [
+        "conventions/documentation-publication.md",
+        "conventions/documentation-section.md",
+        "conventions/documentation-system.md",
+        "conventions/documentation-trigger.md",
+        "recipe.md"
+      ],
+      "discovery": {
+        "keywords": [
+          "documentation",
+          "docs",
+          "navigation",
+          "maintenance"
+        ],
+        "categories": [
+          "productivity"
+        ],
+        "audience": "work"
+      }
+    },
+    {
       "id": "holaxis-decision",
       "version": "0.1.2",
       "designation": "supported",

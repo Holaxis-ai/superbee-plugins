@@ -30,6 +30,23 @@ exact source revision, resumes after a fix, and distinguishes technical recommen
 integration evidence and completed acceptance. Installation runs no code or checks and grants
 no merge, release or deployment authority.
 
+## Codebase documentation
+
+Use [Codebase Documentation](recipes/codebase-documentation) to organize existing guides and
+reference pages. From a checkout of this repository, run
+
+```sh
+superbee recipe add codebase-documentation --index ./recipe-index.json --dir /path/to/bundle --actor human:your-id
+```
+
+A **Documentation System** identifies the product. A **Documentation Publication** links to
+that system and its **Documentation Sections**. Each section orders existing pages by ID.
+A **Documentation Trigger** records which product changes call for a review.
+
+Installation adds only these four definitions. It creates no pages and publishes nothing.
+When building a site, select pages explicitly, keep triggers out of the published selection,
+and review supporting pages too. A page outside navigation can still be public.
+
 ## Recipe index
 
 [`recipe-index.json`](recipe-index.json) is the curated `recipe-index/v1` index. A CLI at a version
