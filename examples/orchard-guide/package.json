@@ -7,6 +7,7 @@
     "review": "node publish.mjs --review",
     "build": "node publish.mjs",
     "start": "node serve.mjs",
+    "verify": "node publish.mjs --verify",
     "test": "node --test example.test.mjs"
   },
   "dependencies": {

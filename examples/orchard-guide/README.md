@@ -63,3 +63,15 @@ Require a single immutable response per entry URL. The host script checks the en
 bytes and headers before opening the frame, which makes a separate request. Disable
 redirects, rewrites, aliases with weaker headers, uploads and request-dependent
 content. If the host cannot enforce those conditions, omit the View.
+
+After deployment run the check with the same reviewed digest and origin.
+For the running local preview, omit the origin.
+
+```sh
+npm run verify -- sha256:REPLACE_WITH_REVIEWED_DIGEST https://orchard.example
+```
+
+The check rebuilds locally, refuses a changed digest, compares every deployed
+file and checks the View headers on both routes. It cannot detect extra routes
+or prove the host will always return the same response. Also open the calculator
+in a browser and try a direct visit to the View entry.

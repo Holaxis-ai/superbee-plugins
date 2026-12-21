@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright";
+import { verify } from "./verify.mjs";
 import { admission, compile, local } from "./compile.mjs";
 
 test("only the approved registration, entry and pages affect the reviewed output", async t => {
@@ -60,6 +61,7 @@ test("reader and agent find the same page, the isolated calculator can read only
   const origin = "http://127.0.0.1:" + server.address().port;
   // Local fixture uses a random loopback port. The public build uses a fixed reviewed origin.
   const { files, entry, headers } = await compile(origin);
+  await verify(origin, files, headers);
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
@@ -147,6 +149,7 @@ test("reader and agent find the same page, the isolated calculator can read only
   for (const [name, value] of Object.entries(headers[entry])) assert.equal(direct.headers()[name.toLowerCase()], value);
   assert.equal(await page.evaluate(() => self.origin), "null");
   for (mode of ["weak", "changed"]) {
+    await assert.rejects(verify(origin, files, headers), mode === "weak" ? /Content-Security-Policy/ : /Unexpected deployment/);
     await page.goto(origin + "/basket/");
     await page.getByText("Unable to open this View.").waitFor();
     assert.equal(await page.locator("iframe").count(), 0);
