@@ -1,13 +1,15 @@
 {
   "name": "documentation-site-example",
   "private": true,
-  "engines": { "node": ">=22.14.0" },
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "scripts": {
     "review": "node build.mjs --review",
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@superbee/publisher": "0.4.12-pre.14",
-    "superbee": "0.4.12-pre.14"
+    "@superbee/publisher": "0.4.12-pre.15",
+    "superbee": "0.4.12-pre.15"
   }
 }
