@@ -47,6 +47,8 @@ Installation adds only these four definitions. It creates no pages and publishes
 When building a site, select pages explicitly, keep triggers out of the published selection,
 and review supporting pages too. A page outside navigation can still be public.
 
+Try the [standalone documentation site](examples/documentation-site) to review and build a public guide locally.
+
 ## Recipe index
 
 [`recipe-index.json`](recipe-index.json) is the curated `recipe-index/v1` index. A CLI at a version
