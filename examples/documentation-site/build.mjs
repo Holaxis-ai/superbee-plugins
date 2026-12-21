@@ -1,7 +1,6 @@
-import { mkdir, realpath, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { realpath } from "node:fs/promises";
 import { capturePublicationSnapshot, PUBLICATION_SNAPSHOT_V1 } from "superbee/publication";
-import { build, fingerprint } from "@superbee/publisher";
+import { previewSite, writeSite } from "@superbee/publisher/node";
 import { selectDocumentation } from "./select.mjs";
 
 const [approval, folder = "bundle", publication = "documentation-publications/current"] = process.argv.slice(2);
@@ -26,18 +25,10 @@ try {
     ],
   };
 
-  const review = approval === "--review";
-  const digest = review ? fingerprint(site) : approval;
-  const files = build(site, digest);
-  const output = review ? "preview" : "dist";
-  // Refuse a previous build. A withdrawn page must never survive a rebuild.
-  await mkdir(output);
-  for (const [path, contents] of files) {
-    const file = join(output, path);
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, contents, { flag: "wx" });
-  }
-  console.log(output, files.size, "files", digest);
+  const { directory, fileCount, digest } = approval === "--review"
+    ? await previewSite(site, "preview")
+    : await writeSite(site, "dist", approval);
+  console.log(directory, fileCount, "files", digest);
 } finally {
   await snapshot.close();
 }
