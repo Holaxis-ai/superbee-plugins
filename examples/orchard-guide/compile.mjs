@@ -6,6 +6,7 @@ import {
 } from "superbee/publication";
 import { fingerprint, prepareSite } from "@superbee/publisher";
 import { viewFrameHeaders } from "@superbee/view-host";
+import { calculator, layout, style } from "./layout.mjs";
 
 // Review both pins independently of the supplied bundle.
 export const admission = Object.freeze({
@@ -17,21 +18,12 @@ export const local = "http://127.0.0.1:4173";
 const hash = (data, format = "hex") => createHash("sha256").update(data).digest(format);
 const integrity = data => "sha256-" + hash(data, "base64");
 
-const style = "body{background:#faf9f4;color:#183c32;margin:3rem auto;max-width:29rem;padding:0 1rem;font:1.1rem Georgia}a{color:#135875}iframe{border:0;width:100%;height:17rem}";
-
 export function policies(origin, entry) {
   return {
     [entry]: viewFrameHeaders(origin),
     "/basket/": { "Content-Security-Policy":
     `default-src 'none'; script-src 'self'; style-src '${integrity(style)}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; frame-src ${origin}${entry}; child-src ${origin}${entry}` },
   };
-}
-
-function layout({ contentHtml, outline, backlinks }) {
-  const links = (label, rows) => rows.length ? `<p>${label} ${rows.map(row =>
-    `<a href="${row.url}">${row.titleHtml}</a>`).join(" · ")}</p>` : "";
-  return { mainHtml: links("Jump to", outline) + contentHtml +
-    '<p><a href="/basket/">Estimate your basket total →</a></p>' + links("Linked from", backlinks) };
 }
 
 export async function compile(origin = local, root = "bundle", pin = admission) {
@@ -79,8 +71,8 @@ export async function compile(origin = local, root = "bundle", pin = admission) 
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Basket calculator · Hawthorn Orchard</title>
 <style>${style}</style>
-<a href="/pages/prices/">← Basket prices</a><h1>Basket calculator</h1>
-<main>Opening…</main><script type="module" src="/${script}" integrity="${integrity(js)}"></script>`);
+${calculator}
+<script type="module" src="/${script}" integrity="${integrity(js)}"></script>`);
     const headers = policies(origin, entry);
     // Bind the reviewed output, including the executable, compiled grant and response policies.
     const inventory = Array.from(files, ([path, body]) => [path, hash(body)]);
