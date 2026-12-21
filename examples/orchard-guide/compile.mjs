@@ -53,7 +53,7 @@ export async function compile(origin = local, root = "bundle", pin = admission) 
     const selected = fingerprint(site);
     const { files: publication, readPage } = prepareSite(site, selected, undefined, layout);
     const files = new Map(publication);
-    const entry = "/_view/" + hash(bytes) + ".html";
+    const entry = "/_view/" + hash(bytes) + "/";
     const config = { entry, integrity: integrity(bytes), row: readPage("prices") };
     const built = await build({
       entryPoints: ["host.mjs"], platform: "browser", format: "esm", bundle: true, minify: true,
@@ -62,7 +62,7 @@ export async function compile(origin = local, root = "bundle", pin = admission) 
     });
     const js = built.outputFiles[0].contents;
     const script = "_view/" + hash(js) + ".js";
-    files.set(entry.slice(1), bytes);
+    files.set(entry.slice(1) + "index.html", bytes);
     files.set(script, js);
     const licenses = await Promise.all(["@superbee/core", "@superbee/view-host", "@superbee/operations", "zod"]
       .map(name => readFile("node_modules/" + name + "/LICENSE", "utf8")));

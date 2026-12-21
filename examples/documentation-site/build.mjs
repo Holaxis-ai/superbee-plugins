@@ -19,6 +19,7 @@ try {
   }
   const site = {
     audience: "public", edition: source.okfEdition, title: product.name, home,
+    capabilities: ["search"], pageNavigation: true,
     pages: [
       ...navigation.flatMap(section => section.documents.map(id => ({ ...page(id), group: section.label }))),
       ...supportingDocuments.map(id => ({ ...page(id), listed: false })),

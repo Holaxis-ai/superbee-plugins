@@ -9,7 +9,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@superbee/publisher": "0.4.12-pre.15",
-    "superbee": "0.4.12-pre.15"
+    "@superbee/publisher": "0.4.12-pre.16",
+    "superbee": "0.4.12-pre.16"
   }
 }

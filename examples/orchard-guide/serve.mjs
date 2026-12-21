@@ -14,7 +14,7 @@ for (const item of await readdir("preview/site", { recursive: true, withFileType
   const path = file.replaceAll("\\", "/").slice("preview/site".length).replace(/\/index\.html$/, "/");
   routes.set(path, await readFile(file));
 }
-const entries = Array.from(routes.keys()).filter(path => path.startsWith("/_view/") && path.endsWith(".html"));
+const entries = Array.from(routes.keys()).filter(path => path.startsWith("/_view/") && path.endsWith("/"));
 assert.equal(entries.length, 1);
 assert.deepEqual(headers, policies(local, entries[0]), "Only serve a protected loopback preview");
 createServer((req, res) => {

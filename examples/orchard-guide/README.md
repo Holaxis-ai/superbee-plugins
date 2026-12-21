@@ -4,8 +4,10 @@ Search for **prices** at this fictional orchard, open **Basket prices**, then ch
 **Estimate your basket total**. Change two baskets to three. The calculator reads the
 same price page an agent can read through WebMCP. It never receives the rest of the guide.
 
-> This candidate needs Publisher `prepareSite`, page navigation and View host snapshot
-> mode. The provisional registry pins still need a release with those APIs.
+To make your own edition, copy this directory. The [layout](layout.mjs) controls the
+illustration, typography and placement of section and backlink lists. [The build](compile.mjs)
+selects the public documents, opts into search and WebMCP and grants the calculator its
+one page. Keep the [browser host](host.mjs) separate from your [View](bundle/views/basket.html).
 
 ## Try it locally
 
@@ -57,7 +59,9 @@ npm run build -- sha256:REPLACE_WITH_REVIEWED_DIGEST https://orchard.example
 Review these files on disk. The preview server only accepts a loopback build.
 Serve only `dist/site/` at the origin root with directory indexes. Configure the
 host to send the exact response headers in `dist/headers.json` for the calculator
-and entry, including direct visits. The sidecar itself has no effect on a static host.
+and entry, including direct visits. Keep the content-addressed entry directory exclusive
+to its `index.html`. Apply the same restrictions to any aliases the host serves. The
+sidecar itself has no effect on a static host.
 
 Require a single immutable response per entry URL. The host script checks the entry
 bytes and headers before opening the frame, which makes a separate request. Disable
