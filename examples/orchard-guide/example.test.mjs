@@ -22,7 +22,7 @@ test("only the approved registration, entry and pages affect the reviewed output
   await set("prices.md", prices.replace("EXCLUDED_STAFF", "other"));
   await set("private.md", (await original("private.md")) + "Private notes");
   assert.deepEqual(await compile(local, root), site);
-  await set("prices.md", prices.replace("6.50", "7.50"));
+  await set("prices.md", prices + "\nNew farm stand hours.");
   assert.notEqual((await compile(local, root)).digest, site.digest);
   assert.notEqual((await compile("https://orchard.example")).digest, site.digest);
   for (const change of [
@@ -97,9 +97,10 @@ test("reader and agent find the same page, the isolated calculator can read only
   assert.equal((await response).headers()["content-security-policy"], headers["/basket/"]["Content-Security-Policy"]);
 
   const frame = page.frameLocator("iframe");
-  await frame.getByText("Total $13.00").waitFor();
+  const price = Number(published.data.document.body.match(/\$(\d+\.\d{2}) per basket/)[1]);
+  await frame.getByText("Total $" + (2 * price).toFixed(2)).waitFor();
   await frame.getByLabel("Baskets").fill("3");
-  await frame.getByText("Total $19.50").waitFor();
+  await frame.getByText("Total $" + (3 * price).toFixed(2)).waitFor();
   await frame.getByLabel("Baskets").fill("21");
   await frame.getByText("Choose 1 to 20 baskets.").waitFor();
   const inside = page.frames()[1];
