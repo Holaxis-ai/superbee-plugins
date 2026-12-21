@@ -136,6 +136,16 @@
         "categories": ["productivity"],
         "audience": "both"
       }
+    },
+    {
+      "id": "codebase-documentation",
+      "designation": "supported",
+      "maintainer": "Holaxis-ai",
+      "discovery": {
+        "keywords": ["documentation", "docs", "navigation", "maintenance"],
+        "categories": ["productivity"],
+        "audience": "work"
+      }
     }
   ],
   "cookbooks": [

@@ -386,7 +386,7 @@ test('the committed index is current and Core accepts it', async () => {
   assert.equal(parsed.ok, true, JSON.stringify(parsed.error));
   assert.deepEqual((await buildRecipeIndex(repo)).bytes, bytes);
   assert.deepEqual(parsed.index.recipes.map(entry => entry.id), [
-    'claims', 'holaxis-decision', 'holaxis-deep-research', 'holaxis-proof-attempts', 'my-home', 'my-home-costs', 'my-home-maintenance',
+    'claims', 'codebase-documentation', 'holaxis-decision', 'holaxis-deep-research', 'holaxis-proof-attempts', 'my-home', 'my-home-costs', 'my-home-maintenance',
     'resource', 'review-workflow',
   ]);
   assert.deepEqual(parsed.index.cookbooks.map(entry => [entry.id, entry.recipes]), [
