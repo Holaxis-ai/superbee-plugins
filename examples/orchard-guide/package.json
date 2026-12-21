@@ -1,0 +1,20 @@
+{
+  "name": "orchard-guide-example",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.14.0" },
+  "scripts": {
+    "review": "node publish.mjs --review",
+    "build": "node publish.mjs",
+    "start": "node serve.mjs",
+    "test": "node --test example.test.mjs"
+  },
+  "dependencies": {
+    "@superbee/operations": "0.4.12-pre.15",
+    "@superbee/publisher": "0.4.12-pre.15",
+    "@superbee/view-host": "0.4.12-pre.15",
+    "esbuild": "0.25.12",
+    "superbee": "0.4.12-pre.15"
+  },
+  "devDependencies": { "playwright": "1.61.1" }
+}

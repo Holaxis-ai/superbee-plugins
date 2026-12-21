@@ -49,6 +49,11 @@ and review supporting pages too. A page outside navigation can still be public.
 
 Try the [standalone documentation site](examples/documentation-site) to review and build a public guide locally.
 
+## Interactive publishing
+
+The [orchard guide](examples/orchard-guide) pairs a searchable public site and WebMCP
+with a registered View that estimates the cost of a basket order from one published page.
+
 ## Recipe index
 
 [`recipe-index.json`](recipe-index.json) is the curated `recipe-index/v1` index. A CLI at a version
