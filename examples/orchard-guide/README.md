@@ -35,7 +35,14 @@ refusals in Chromium. If needed, install that browser with `npx playwright insta
 ## Change a price or a View
 
 Edit the single line `Pears cost $6.50 per basket.` in [prices.md](bundle/prices.md).
-Keep the format, including two decimal places. Review the new output again.
+Use one to three digits before the decimal point and exactly two after it.
+For example, try `$8.25`. Leave the rest of the sentence unchanged.
+
+Move the previous `preview/` and `dist/` aside. Run `npm run review` again and
+check the calculator in the preview. At $8.25, three baskets should total $24.75.
+Run `npm test` to check the totals against the public price page. The deployment
+check verifies files and headers. It cannot tell whether the calculator understood
+an edited price.
 
 [compile.mjs](compile.mjs) captures the entire local bundle once per build. Keep it
 private. Only the titles and Markdown of `visit` and `prices` are selected for readers.
