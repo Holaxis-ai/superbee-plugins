@@ -21,6 +21,15 @@ Serve only `dist/` on a static host with directory indexes. Keep the builder and
 pinned too. The digest detects changes in selected content. It cannot approve a destination
 or authenticate build code. Each command requires a fresh output directory.
 
+Serve the result locally with `python3 -m http.server 8000 --bind 127.0.0.1 --directory dist`
+and open [the guide](http://127.0.0.1:8000/). Search for **Celsius** to open *Units*.
+It stays out of the menu because it is a supporting page. Follow **Linked from** back
+to *Take a reading*. The links also work without JavaScript.
+
+[build.mjs](build.mjs) opts into reader search and page navigation. Add `"webmcp"` to
+`capabilities` to offer read and search tools over the same public pages in supporting
+browsers. For an interactive View, see the [orchard example](../orchard-guide).
+
 ## Use your own records
 
 Run against a fixed checkout with typed documents and a Documentation Publication.
